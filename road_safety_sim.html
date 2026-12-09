@@ -37,9 +37,7 @@
     }
 
     .hud-panel {
-      background: rgba(15, 23, 42, 0.78);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       color: #f8fafc;
@@ -89,11 +87,9 @@
 
     /* スマホ仮想コントローラーボタン */
     .vctrl-btn {
-      background: rgba(15, 23, 42, 0.74);
+      background: rgba(15, 23, 42, 0.84);
       border: 1.5px solid rgba(255, 255, 255, 0.25);
       color: #f8fafc;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
       transition: transform 0.08s ease, background-color 0.08s ease;
       touch-action: none;
@@ -124,63 +120,63 @@
   <!-- ==========================================
        画面1: タイトル画面オーバーレイ
        ========================================== -->
-  <div id="titleScreen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 sm:p-6 bg-slate-950/45 backdrop-blur-[2px]">
-    <div class="w-full max-w-3xl flex flex-col items-center">
+  <div id="titleScreen" class="fixed inset-0 z-50 flex flex-col items-center overflow-y-auto px-3 py-4 sm:p-6 bg-slate-950/45 backdrop-blur-[2px]" style="touch-action: pan-y;">
+    <div class="w-full max-w-3xl flex flex-col items-center my-auto">
       <!-- タイトルヘッダー -->
-      <div class="text-center mb-6 sm:mb-8">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-bold tracking-wider mb-3">
+      <div class="text-center mb-3 sm:mb-8">
+        <div class="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-0.5 sm:px-3.5 sm:py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] sm:text-xs font-bold tracking-wider mb-1.5 sm:mb-3">
           <span>🚦</span><span>3D TRAFFIC SAFETY SIMULATOR</span>
         </div>
-        <h1 class="text-3xl sm:text-5xl font-black text-white tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.65)]">
+        <h1 class="text-2xl sm:text-5xl font-black text-white tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.65)]">
           3D交通安全教室
         </h1>
-        <p class="mt-2 text-sm sm:text-lg font-bold text-sky-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
+        <p class="mt-1 sm:mt-2 text-xs sm:text-lg font-bold text-sky-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
           日本の住宅地で交通安全を学ぼう
         </p>
       </div>
 
       <!-- 6つのモード・メニューボタン -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 w-full">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-4 w-full">
         <!-- 初級 -->
-        <button data-start-mode="beginner" class="title-card-btn group hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-emerald-400/40 hover:border-emerald-300 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-2.5 text-emerald-300">
+        <button data-start-mode="beginner" class="title-card-btn group hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-emerald-400/40 hover:border-emerald-300 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-emerald-300">
             <!-- 歩行者SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="32" cy="14" r="6" fill="currentColor" stroke="none"/>
               <path d="M32 22 L30 38 M31 26 L20 34 M31 26 L44 32 M30 38 L22 54 M30 38 L40 53"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">初級</span>
-          <span class="text-[11px] text-emerald-300 font-bold mt-0.5">歩行者コース</span>
-          <span class="sm:hidden text-[10px] text-slate-300 mt-1.5 leading-snug">外を歩くときに最低限気を付けることを学びます。</span>
+          <span class="text-base sm:text-xl font-black text-white">初級</span>
+          <span class="text-[10px] sm:text-[11px] text-emerald-300 font-bold mt-0.5">歩行者コース</span>
+          <span class="sm:hidden text-[9.5px] text-slate-300 mt-1 leading-tight">外を歩くときに最低限気を付けることを学びます。</span>
           <div class="title-tooltip hidden sm:block absolute -top-14 left-1/2 w-60 bg-slate-900/95 text-slate-100 text-xs font-medium px-3 py-2 rounded-xl border border-emerald-400/40 shadow-xl z-20">
             外を歩くときに最低限気を付けることを学びます。
           </div>
         </button>
 
         <!-- 中級 -->
-        <button data-start-mode="intermediate" class="title-card-btn group hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-sky-400/40 hover:border-sky-300 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center mb-2.5 text-sky-300">
+        <button data-start-mode="intermediate" class="title-card-btn group hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-sky-400/40 hover:border-sky-300 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-sky-300">
             <!-- 自転車SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="17" cy="44" r="10"/>
               <circle cx="47" cy="44" r="10"/>
               <path d="M17 44 L29 26 L44 26 L31 44 Z M29 26 L24 20 M44 26 L47 44 M41 20 L48 20"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">中級</span>
-          <span class="text-[11px] text-sky-300 font-bold mt-0.5">自転車コース</span>
-          <span class="sm:hidden text-[10px] text-slate-300 mt-1.5 leading-snug">自転車に乗るときに気を付けることを学びます。</span>
+          <span class="text-base sm:text-xl font-black text-white">中級</span>
+          <span class="text-[10px] sm:text-[11px] text-sky-300 font-bold mt-0.5">自転車コース</span>
+          <span class="sm:hidden text-[9.5px] text-slate-300 mt-1 leading-tight">自転車に乗るときに気を付けることを学びます。</span>
           <div class="title-tooltip hidden sm:block absolute -top-14 left-1/2 w-60 bg-slate-900/95 text-slate-100 text-xs font-medium px-3 py-2 rounded-xl border border-sky-400/40 shadow-xl z-20">
             自転車に乗るときに気を付けることを学びます。
           </div>
         </button>
 
         <!-- 上級 -->
-        <button data-start-mode="advanced" class="title-card-btn group hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-amber-400/40 hover:border-amber-300 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center mb-2.5 text-amber-300">
+        <button data-start-mode="advanced" class="title-card-btn group hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-amber-400/40 hover:border-amber-300 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-amber-300">
             <!-- 賢そうな歩行者（メガネ＋帽子）SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 18 L32 10 L46 18 L32 24 Z" fill="currentColor" stroke="none"/>
               <circle cx="32" cy="32" r="10"/>
               <rect x="24" y="29" width="6.5" height="5" rx="1.5" fill="rgba(251,191,36,0.25)"/>
@@ -188,58 +184,58 @@
               <path d="M30.5 31.5 L33.5 31.5 M20 54 C22 45 42 45 44 54"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">上級</span>
-          <span class="text-[11px] text-amber-300 font-bold mt-0.5">歩行者(一人前)</span>
-          <span class="sm:hidden text-[10px] text-slate-300 mt-1.5 leading-snug">これをクリアすれば、外を歩いて問題ないレベルです。</span>
+          <span class="text-base sm:text-xl font-black text-white">上級</span>
+          <span class="text-[10px] sm:text-[11px] text-amber-300 font-bold mt-0.5">歩行者(一人前)</span>
+          <span class="sm:hidden text-[9.5px] text-slate-300 mt-1 leading-tight">これをクリアすれば、外を歩いて問題ないレベルです。</span>
           <div class="title-tooltip hidden sm:block absolute -top-14 left-1/2 w-64 bg-slate-900/95 text-slate-100 text-xs font-medium px-3 py-2 rounded-xl border border-amber-400/40 shadow-xl z-20">
             これをクリアすれば、外を歩いて問題ないレベルです。
           </div>
         </button>
 
         <!-- 特級 -->
-        <button data-start-mode="expert" class="title-card-btn group hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-rose-400/40 hover:border-rose-300 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center mb-2.5 text-rose-300">
+        <button data-start-mode="expert" class="title-card-btn group hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-rose-400/40 hover:border-rose-300 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-rose-300">
             <!-- 自動車SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 38 L16 24 L48 24 L52 38 L54 46 L10 46 Z"/>
               <circle cx="20" cy="48" r="5" fill="currentColor" stroke="none"/>
               <circle cx="44" cy="48" r="5" fill="currentColor" stroke="none"/>
               <path d="M18 34 L46 34"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">特級</span>
-          <span class="text-[11px] text-rose-300 font-bold mt-0.5">自動車コース</span>
-          <span class="sm:hidden text-[10px] text-slate-300 mt-1.5 leading-snug">車を運転する際、気を付けることを学びます。</span>
+          <span class="text-base sm:text-xl font-black text-white">特級</span>
+          <span class="text-[10px] sm:text-[11px] text-rose-300 font-bold mt-0.5">自動車コース</span>
+          <span class="sm:hidden text-[9.5px] text-slate-300 mt-1 leading-tight">車を運転する際、気を付けることを学びます。</span>
           <div class="title-tooltip hidden sm:block absolute -top-14 left-1/2 w-60 bg-slate-900/95 text-slate-100 text-xs font-medium px-3 py-2 rounded-xl border border-rose-400/40 shadow-xl z-20">
             車を運転する際、気を付けることを学びます。
           </div>
         </button>
 
         <!-- オプション（ツールチップなし） -->
-        <button id="openOptionBtn" class="title-card-btn hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-slate-400/40 hover:border-slate-200 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-500/25 border border-slate-400/40 flex items-center justify-center mb-2.5 text-slate-200">
+        <button id="openOptionBtn" class="title-card-btn hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-slate-400/40 hover:border-slate-200 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-slate-500/25 border border-slate-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-slate-200">
             <!-- 歯車SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="32" cy="32" r="9"/>
               <path d="M32 10 V17 M32 47 V54 M10 32 H17 M47 32 H54 M16.5 16.5 L21.5 21.5 M42.5 42.5 L47.5 47.5 M47.5 16.5 L42.5 21.5 M21.5 42.5 L16.5 47.5"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">オプション</span>
-          <span class="text-[11px] text-slate-300 font-bold mt-0.5">設定</span>
+          <span class="text-base sm:text-xl font-black text-white">オプション</span>
+          <span class="text-[10px] sm:text-[11px] text-slate-300 font-bold mt-0.5">設定</span>
         </button>
 
         <!-- フリーモード（ツールチップなし） -->
-        <button data-start-mode="free" class="title-card-btn hud-panel rounded-2xl p-4 sm:p-5 flex flex-col items-center text-center border-indigo-400/40 hover:border-indigo-300 cursor-pointer">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center mb-2.5 text-indigo-300">
+        <button data-start-mode="free" class="title-card-btn hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-indigo-400/40 hover:border-indigo-300 cursor-pointer">
+          <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-indigo-300">
             <!-- 風景SVG -->
-            <svg viewBox="0 0 64 64" class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
               <rect x="8" y="12" width="48" height="40" rx="6"/>
               <circle cx="22" cy="24" r="4" fill="currentColor" stroke="none"/>
               <path d="M10 44 L24 30 L35 40 L44 31 L54 44"/>
             </svg>
           </div>
-          <span class="text-lg sm:text-xl font-black text-white">フリーモード</span>
-          <span class="text-[11px] text-indigo-300 font-bold mt-0.5">自由探索</span>
+          <span class="text-base sm:text-xl font-black text-white">フリーモード</span>
+          <span class="text-[10px] sm:text-[11px] text-indigo-300 font-bold mt-0.5">自由探索</span>
         </button>
       </div>
     </div>
@@ -332,41 +328,41 @@
        ========================================== -->
   <div id="playHud" class="hidden">
     <!-- 左上HUD：速度計・残り距離・モード情報・時間帯(フリーのみ)・操作ガイド -->
-    <div class="fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[270px] sm:max-w-[330px]">
-      <div class="hud-panel rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+    <div class="fixed top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 flex flex-col gap-1.5 sm:gap-2 max-w-[calc(100vw-138px)] sm:max-w-[330px]">
+      <div class="hud-panel rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         <div>
           <div class="text-[10px] font-bold text-slate-400">速度</div>
           <div class="flex items-baseline gap-1">
-            <span id="speedValue" class="text-2xl sm:text-3xl font-black text-sky-400 tabular-nums">0</span>
-            <span class="text-xs font-bold text-slate-400">km/h</span>
+            <span id="speedValue" class="text-xl sm:text-3xl font-black text-sky-400 tabular-nums">0</span>
+            <span class="text-[10px] sm:text-xs font-bold text-slate-400">km/h</span>
           </div>
         </div>
-        <div class="h-8 w-px bg-slate-700"></div>
-        <div id="remainDistBlock" class="flex-1">
+        <div class="h-7 sm:h-8 w-px bg-slate-700"></div>
+        <div id="remainDistBlock" class="flex-1 min-w-0">
           <div class="text-[10px] font-bold text-slate-400">ゴールまで</div>
           <div class="flex items-baseline gap-1">
-            <span id="remainDistValue" class="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums">0</span>
-            <span class="text-xs font-bold text-slate-400">m</span>
+            <span id="remainDistValue" class="text-lg sm:text-2xl font-black text-emerald-400 tabular-nums">0</span>
+            <span class="text-[10px] sm:text-xs font-bold text-slate-400">m</span>
           </div>
         </div>
-        <div id="freeModeInfoBlock" class="flex-1 hidden">
+        <div id="freeModeInfoBlock" class="flex-1 min-w-0 hidden">
           <div class="text-[10px] font-bold text-slate-400">移動モード</div>
-          <div id="currentModeName" class="text-xs sm:text-sm font-bold text-white">車（右ハンドル）</div>
+          <div id="currentModeName" class="text-[11px] sm:text-sm font-bold text-white truncate">車（右ハンドル）</div>
         </div>
       </div>
 
-      <!-- 現在のコースバッジ＋タイトルに戻る小ボタン -->
-      <div class="flex items-center gap-1.5">
-        <div id="courseModeBadge" class="hud-panel rounded-xl px-3 py-1.5 text-xs font-black text-emerald-300 flex-1 truncate">
+      <!-- 現在のコースバッジ＋タイトルへ戻るボタン（スマホでもミニマップと重ならず確実に表示） -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
+        <div id="courseModeBadge" class="hud-panel rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black text-emerald-300 flex-1 min-w-0 truncate">
           初級コース（歩行者）
         </div>
-        <button id="hudTitleBtn" class="hud-panel rounded-xl px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700/80 transition cursor-pointer shrink-0">
-          タイトル
+        <button id="hudTitleBtn" class="hud-panel rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-slate-100 hover:bg-slate-700/80 border-slate-400/40 transition cursor-pointer shrink-0 whitespace-nowrap text-center">
+          タイトルへ戻る
         </button>
       </div>
 
       <!-- クエスト通知バッジ（ボールクエスト発生中など） -->
-      <div id="questBanner" class="hidden hud-panel rounded-xl px-3 py-2 border-amber-400/60 bg-amber-950/85 text-amber-200 text-xs font-bold leading-snug">
+      <div id="questBanner" class="hidden hud-panel rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 border-amber-400/60 bg-amber-950/85 text-amber-200 text-[11px] sm:text-xs font-bold leading-snug">
         ⚽ ボールが転がった！車に気をつけて拾いに行こう
       </div>
 
@@ -386,13 +382,13 @@
     </div>
 
     <!-- 右上HUD：ミニマップ -->
-    <div class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2">
-      <div class="hud-panel rounded-2xl p-2">
-        <div class="flex items-center justify-between px-1 mb-1">
-          <span class="text-[11px] font-bold text-slate-200">ミニマップ</span>
-          <span id="minimapGoalLegend" class="text-[10px] font-bold text-emerald-300">●ゴール</span>
+    <div class="fixed top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-2">
+      <div class="hud-panel rounded-2xl p-1.5 sm:p-2">
+        <div class="flex items-center justify-between px-1 mb-1 gap-1">
+          <span class="text-[10px] sm:text-[11px] font-bold text-slate-200">マップ</span>
+          <span id="minimapGoalLegend" class="text-[9px] sm:text-[10px] font-bold text-emerald-300">●ゴール</span>
         </div>
-        <canvas id="minimapCanvas" width="148" height="148" class="sm:w-[164px] sm:h-[164px] rounded-xl border border-slate-600 bg-[#1e293b] block"></canvas>
+        <canvas id="minimapCanvas" width="148" height="148" class="w-[104px] h-[104px] sm:w-[164px] sm:h-[164px] rounded-xl border border-slate-600 bg-[#1e293b] block"></canvas>
       </div>
     </div>
 
@@ -608,23 +604,23 @@
       // 2. 道路ネットワーク定義
       // ==========================================
       const hRoads = [
-        { id: 'h0', axis: 'h', coord: -182, width: 6.0,  type: ROAD_TYPE.LOCAL,     min: -185, max: 185, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
-        { id: 'h1', axis: 'h', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210, max: 210, hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
-        { id: 'h2', axis: 'h', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182, max: 182, hasSidewalk: false, sidewalkW: 0,   dir: 1 },
-        { id: 'h3', axis: 'h', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210, max: 210, hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
-        { id: 'h4', axis: 'h', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182, max: 182, hasSidewalk: false, sidewalkW: 0,   dir: -1 },
-        { id: 'h5', axis: 'h', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210, max: 210, hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
-        { id: 'h6', axis: 'h', coord: 182,  width: 6.0,  type: ROAD_TYPE.LOCAL,     min: -185, max: 185, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
+        { id: 'h0', axis: 'h', coord: -182, width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'h1', axis: 'h', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
+        { id: 'h2', axis: 'h', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: 1 },
+        { id: 'h3', axis: 'h', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
+        { id: 'h4', axis: 'h', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: -1 },
+        { id: 'h5', axis: 'h', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
+        { id: 'h6', axis: 'h', coord: 182,  width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
       ];
 
       const vRoads = [
-        { id: 'v0', axis: 'v', coord: -182, width: 6.0,  type: ROAD_TYPE.LOCAL,     min: -185, max: 185, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
-        { id: 'v1', axis: 'v', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210, max: 210, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
-        { id: 'v2', axis: 'v', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182, max: 182, hasSidewalk: false, sidewalkW: 0,   dir: 1 },
-        { id: 'v3', axis: 'v', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210, max: 210, hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
-        { id: 'v4', axis: 'v', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182, max: 182, hasSidewalk: false, sidewalkW: 0,   dir: -1 },
-        { id: 'v5', axis: 'v', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210, max: 210, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
-        { id: 'v6', axis: 'v', coord: 182,  width: 6.0,  type: ROAD_TYPE.LOCAL,     min: -185, max: 185, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
+        { id: 'v0', axis: 'v', coord: -182, width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'v1', axis: 'v', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'v2', axis: 'v', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: 1 },
+        { id: 'v3', axis: 'v', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
+        { id: 'v4', axis: 'v', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: -1 },
+        { id: 'v5', axis: 'v', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'v6', axis: 'v', coord: 182,  width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
       ];
 
       const allRoads = [...hRoads, ...vRoads];
@@ -669,6 +665,7 @@
       };
 
       let isDragging = false;
+      let activeDragPointerId = null;
       let lastPointerX = 0;
       let lastPointerY = 0;
 
@@ -709,13 +706,13 @@
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x87ceeb);
       scene.fog = new THREE.Fog(0x87ceeb, 110, 420);
-
-      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 650);
+      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 480);
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      // 高DPI端末でのピクセル描画負荷を抑えるため上限を1.35に制限
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       container.appendChild(renderer.domElement);
 
       const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f4f3f, 0.72);
@@ -724,16 +721,16 @@
       const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
       dirLight.position.set(140, 210, 110);
       dirLight.castShadow = true;
-      dirLight.shadow.mapSize.width = 2048;
-      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
       dirLight.shadow.camera.near = 20;
-      dirLight.shadow.camera.far = 520;
+      dirLight.shadow.camera.far = 480;
       const dShadow = 190;
       dirLight.shadow.camera.left = -dShadow;
       dirLight.shadow.camera.right = dShadow;
       dirLight.shadow.camera.top = dShadow;
       dirLight.shadow.camera.bottom = -dShadow;
-      dirLight.shadow.bias = -0.0005;
+      dirLight.shadow.bias = -0.0008;
       scene.add(dirLight);
 
       const windowMaterials = [];
@@ -1093,16 +1090,61 @@
       const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
       const poleMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
 
+      // 路面標示（白線・黄線・横断歩道・停止線）をInstancedMeshに一括統合してドローコールを激減させる
+      const flatRectBatches = new Map();
       function addFlatRect(x, z, w, l, y, mat) {
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(x, y, z);
-        scene.add(mesh);
-        return mesh;
+        let list = flatRectBatches.get(mat);
+        if (!list) {
+          list = [];
+          flatRectBatches.set(mat, list);
+        }
+        list.push({ x, z, w, l, y });
+      }
+
+      function flushFlatRects() {
+        const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
+        const dummy = new THREE.Object3D();
+        flatRectBatches.forEach((items, mat) => {
+          if (!items.length) return;
+          const im = new THREE.InstancedMesh(unitPlaneGeo, mat, items.length);
+          for (let i = 0; i < items.length; i++) {
+            const it = items[i];
+            dummy.position.set(it.x, it.y, it.z);
+            dummy.rotation.set(-Math.PI / 2, 0, 0);
+            dummy.scale.set(it.w, it.l, 1);
+            dummy.updateMatrix();
+            im.setMatrixAt(i, dummy.matrix);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          im.matrixAutoUpdate = false;
+          im.updateMatrix();
+          scene.add(im);
+        });
+        flatRectBatches.clear();
+      }
+
+      // 配列に溜めた変換行列から静的InstancedMeshを一括生成するヘルパー
+      function createStaticInstancedMesh(geo, mat, matrices, castShadow = false, receiveShadow = false) {
+        if (!matrices || matrices.length === 0) return null;
+        const im = new THREE.InstancedMesh(geo, mat, matrices.length);
+        for (let i = 0; i < matrices.length; i++) {
+          im.setMatrixAt(i, matrices[i]);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.castShadow = castShadow;
+        im.receiveShadow = receiveShadow;
+        im.matrixAutoUpdate = false;
+        im.updateMatrix();
+        scene.add(im);
+        return im;
       }
 
       function buildRoads3D() {
         const yRoad = 0.02, yMark = 0.035;
+        const sidewalkMatrices = [];
+        const curbMatrices = [];
+        const swDummy = new THREE.Object3D();
+
         allRoads.forEach(r => {
           const isH = r.axis === 'h';
           const isOuterExtended = (r.type === ROAD_TYPE.ARTERIAL || r.type === ROAD_TYPE.COLLECTOR);
@@ -1116,6 +1158,8 @@
           roadMesh.rotation.x = -Math.PI / 2;
           roadMesh.position.set(isH ? center : r.coord, yRoad + (r.type === ROAD_TYPE.ARTERIAL ? 0.006 : r.type === ROAD_TYPE.COLLECTOR ? 0.003 : 0), isH ? r.coord : center);
           roadMesh.receiveShadow = true;
+          roadMesh.matrixAutoUpdate = false;
+          roadMesh.updateMatrix();
           scene.add(roadMesh);
 
           const crossList = isH ? vRoads : hRoads;
@@ -1134,17 +1178,17 @@
               const segLen = b - a, segMid = (a + b) / 2;
               [-1, 1].forEach(side => {
                 const offset = side * (r.width / 2 + r.sidewalkW / 2);
-                const swGeo = isH ? new THREE.BoxGeometry(segLen, SIDEWALK_HEIGHT, r.sidewalkW) : new THREE.BoxGeometry(r.sidewalkW, SIDEWALK_HEIGHT, segLen);
-                const sw = new THREE.Mesh(swGeo, sidewalkMat);
-                sw.position.set(isH ? segMid : r.coord + offset, SIDEWALK_HEIGHT / 2, isH ? r.coord + offset : segMid);
-                sw.receiveShadow = true;
-                scene.add(sw);
+                swDummy.position.set(isH ? segMid : r.coord + offset, SIDEWALK_HEIGHT / 2, isH ? r.coord + offset : segMid);
+                swDummy.rotation.set(0, 0, 0);
+                swDummy.scale.set(isH ? segLen : r.sidewalkW, SIDEWALK_HEIGHT, isH ? r.sidewalkW : segLen);
+                swDummy.updateMatrix();
+                sidewalkMatrices.push(swDummy.matrix.clone());
 
                 const curbOff = side * (r.width / 2 + 0.12);
-                const curbGeo = isH ? new THREE.BoxGeometry(segLen, SIDEWALK_HEIGHT + 0.02, 0.24) : new THREE.BoxGeometry(0.24, SIDEWALK_HEIGHT + 0.02, segLen);
-                const curb = new THREE.Mesh(curbGeo, curbMat);
-                curb.position.set(isH ? segMid : r.coord + curbOff, (SIDEWALK_HEIGHT + 0.02) / 2, isH ? r.coord + curbOff : segMid);
-                scene.add(curb);
+                swDummy.position.set(isH ? segMid : r.coord + curbOff, (SIDEWALK_HEIGHT + 0.02) / 2, isH ? r.coord + curbOff : segMid);
+                swDummy.scale.set(isH ? segLen : 0.24, SIDEWALK_HEIGHT + 0.02, isH ? 0.24 : segLen);
+                swDummy.updateMatrix();
+                curbMatrices.push(swDummy.matrix.clone());
               });
             }
           }
@@ -1161,7 +1205,8 @@
             const a = segs[i], b = segs[i + 1];
             if (b - a < 2) continue;
             const segLen = b - a, segMid = (a + b) / 2;
-            const edgeOff = r.width / 2 - 0.35;
+            // 生活道路(local)は左右0.2mの車両非進入空間を視覚的にも区切るため白線を内側に寄せる
+            const edgeOff = r.type === ROAD_TYPE.LOCAL ? (r.width / 2 - 0.28) : (r.width / 2 - 0.35);
             [-1, 1].forEach(side => {
               if (isH) addFlatRect(segMid, r.coord + side * edgeOff, segLen, 0.16, yMark, whiteLineMat);
               else addFlatRect(r.coord + side * edgeOff, segMid, 0.16, segLen, yMark, whiteLineMat);
@@ -1189,6 +1234,11 @@
             }
           }
         });
+
+        // 歩道と縁石をそれぞれ1回のドローコールへ集約
+        const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+        createStaticInstancedMesh(unitBoxGeo, sidewalkMat, sidewalkMatrices, false, true);
+        createStaticInstancedMesh(unitBoxGeo, curbMat, curbMatrices, false, false);
       }
 
       // ==========================================
@@ -1507,45 +1557,69 @@
         const convGlassMat = new THREE.MeshLambertMaterial({ color: 0xe0f2fe, emissive: new THREE.Color(0x000000) });
         windowMaterials.push({ mat: convGlassMat, eveEmissive: new THREE.Color(0x7dd3fc), nightEmissive: new THREE.Color(0xe0f2fe) });
 
-        function createHouse(x, z, w, d, rotY) {
-          const g = new THREE.Group();
-          g.position.set(x, 0, z); g.rotation.y = rotY;
-          const h = 5.4 + rand() * 1.4;
-          const wallMat = houseSidingMats[Math.floor(rand() * houseSidingMats.length)];
-          const roofMat = roofMats[Math.floor(rand() * roofMats.length)];
-          const winMat = houseWinMats[Math.floor(rand() * houseWinMats.length)];
-          const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.45, d + 0.16), foundationMat);
-          base.position.y = 0.225;
-          const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-          body.position.y = 0.45 + h / 2; body.castShadow = true; body.receiveShadow = true;
-          const roofH = 1.6 + rand() * 0.7;
-          const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) * 0.56, roofH, 4), roofMat);
-          roof.position.y = 0.45 + h + roofH / 2; roof.rotation.y = Math.PI / 4; roof.castShadow = true;
-          const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.1), doorMat);
-          door.position.set(-w * 0.22, 1.48, d / 2 + 0.03);
-          const bal = new THREE.Mesh(new THREE.BoxGeometry(w * 0.52, 1.05, 0.9), balconyMat);
-          bal.position.set(w * 0.16, 0.45 + h * 0.56, d / 2 + 0.42);
-          g.add(base, body, roof, door, bal);
+        // InstancedMesh用バッチコンテナ（住宅・塀・ビル・樹木・街路灯・遠景山を一括バッチ化）
+        const houseBaseMats = [];
+        const houseBodyByMat = houseSidingMats.map(() => []);
+        const houseRoofByMat = roofMats.map(() => []);
+        const houseWinByMat = houseWinMats.map(() => []);
+        const houseDoorMats = [];
+        const houseBalMats = [];
+        const aptBodyMats = [];
+        const aptParaMats = [];
+        const treeTrunkMats = [];
+        const treeCrownMats = [];
+        const blockWallMats = [];
+        const blockCapMats = [];
+        const hedgeWallMats = [];
+        const hedgeTopMats = [];
+        const lampPoleMats = [];
+        const lampArmMats = [];
+        const lampBulbMats = [];
+        const mountainMats = [];
 
-          const winGeo = new THREE.PlaneGeometry(1.35, 1.15);
-          const wf1 = new THREE.Mesh(winGeo, winMat); wf1.position.set(w * 0.22, 1.85, d / 2 + 0.04);
-          const wf2a = new THREE.Mesh(winGeo, winMat); wf2a.position.set(-w * 0.22, 0.45 + h * 0.72, d / 2 + 0.04);
-          const wf2b = new THREE.Mesh(winGeo, winMat); wf2b.position.set(w * 0.22, 0.45 + h * 0.72, d / 2 + 0.04);
-          g.add(wf1, wf2a, wf2b);
-          scene.add(g);
+        const pObj = new THREE.Object3D();
+        const cObj = new THREE.Object3D();
+        pObj.add(cObj);
+
+        function pushLocalMatrix(arr, lx, ly, lz, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
+          cObj.position.set(lx, ly, lz);
+          cObj.rotation.set(rx, ry, rz);
+          cObj.scale.set(sx, sy, sz);
+          cObj.updateMatrix();
+          pObj.updateMatrixWorld(true);
+          arr.push(cObj.matrixWorld.clone());
+        }
+
+        function createHouse(x, z, w, d, rotY) {
+          pObj.position.set(x, 0, z);
+          pObj.rotation.set(0, rotY, 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
+
+          const h = 5.4 + rand() * 1.4;
+          const wallIdx = Math.floor(rand() * houseSidingMats.length);
+          const roofIdx = Math.floor(rand() * roofMats.length);
+          const winIdx = Math.floor(rand() * houseWinMats.length);
+          const roofH = 1.6 + rand() * 0.7;
+          const roofR = Math.hypot(w, d) * 0.56;
+
+          pushLocalMatrix(houseBaseMats, 0, 0.225, 0, w + 0.16, 0.45, d + 0.16);
+          pushLocalMatrix(houseBodyByMat[wallIdx], 0, 0.45 + h / 2, 0, w, h, d);
+          pushLocalMatrix(houseRoofByMat[roofIdx], 0, 0.45 + h + roofH / 2, 0, roofR, roofH, roofR, 0, Math.PI / 4, 0);
+          pushLocalMatrix(houseDoorMats, -w * 0.22, 1.48, d / 2 + 0.03, 1.05, 2.05, 0.1);
+          pushLocalMatrix(houseBalMats, w * 0.16, 0.45 + h * 0.56, d / 2 + 0.42, w * 0.52, 1.05, 0.9);
+          pushLocalMatrix(houseWinByMat[winIdx], w * 0.22, 1.85, d / 2 + 0.04, 1.35, 1.15, 1);
+          pushLocalMatrix(houseWinByMat[winIdx], -w * 0.22, 0.45 + h * 0.72, d / 2 + 0.04, 1.35, 1.15, 1);
+          pushLocalMatrix(houseWinByMat[winIdx], w * 0.22, 0.45 + h * 0.72, d / 2 + 0.04, 1.35, 1.15, 1);
         }
 
         function createApartmentBuilding(x, z, w, d, h) {
-          const g = new THREE.Group();
-          g.position.set(x, 0, z);
-          const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
-            bldgFacadeMat, bldgFacadeMat, bldgRoofMat, bldgRoofMat, bldgFacadeMat, bldgFacadeMat
-          ]);
-          body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true;
-          const para = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.65, d + 0.3), copingMat);
-          para.position.y = h + 0.32;
-          g.add(body, para);
-          scene.add(g);
+          pObj.position.set(x, 0, z);
+          pObj.rotation.set(0, 0, 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
+          pushLocalMatrix(aptBodyMats, 0, h / 2, 0, w, h, d);
+          pushLocalMatrix(aptParaMats, 0, h + 0.32, 0, w + 0.3, 0.65, d + 0.3);
         }
 
         function createConvenienceStore(x, z, rotY) {
@@ -1558,18 +1632,18 @@
           const b3 = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.25, 8.7), new THREE.MeshBasicMaterial({ color: 0xf97316 })); b3.position.y = 3.22;
           const glass = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 2.4), convGlassMat); glass.position.set(0, 1.45, 4.28);
           g.add(body, b1, b2, b3, glass);
+          g.matrixAutoUpdate = false;
+          g.updateMatrix();
           scene.add(g);
         }
 
         function createTree(x, z, scale = 1.0) {
-          const g = new THREE.Group();
-          g.position.set(x, 0, z);
-          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 2.2 * scale, 6), treeTrunkMat);
-          trunk.position.y = 1.1 * scale;
-          const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.65 * scale, 0), treeLeafMat);
-          crown.position.y = 2.9 * scale; crown.castShadow = true;
-          g.add(trunk, crown);
-          scene.add(g);
+          pObj.position.set(x, 0, z);
+          pObj.rotation.set(0, 0, 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
+          pushLocalMatrix(treeTrunkMats, 0, 1.1 * scale, 0, scale, scale, scale);
+          pushLocalMatrix(treeCrownMats, 0, 2.9 * scale, 0, scale, scale, scale);
         }
 
         function addBoundaryFence(x1, z1, x2, z2, isHedge) {
@@ -1577,25 +1651,20 @@
           if (len < 1.2) return;
           const h = isHedge ? (1.58 + rand() * 0.2) : (1.52 + rand() * 0.24);
           const thick = isHedge ? 0.58 : 0.24;
-          const g = new THREE.Group();
-          g.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
-          g.rotation.y = Math.atan2(dx, dz);
+          pObj.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+          pObj.rotation.set(0, Math.atan2(dx, dz), 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
           if (isHedge) {
-            const wall = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), hedgeMat);
-            wall.position.y = h / 2; wall.castShadow = true;
-            const top = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.08, 0.16, len), hedgeTopMat);
-            top.position.y = h;
-            g.add(wall, top);
+            pushLocalMatrix(hedgeWallMats, 0, h / 2, 0, thick, h, len);
+            pushLocalMatrix(hedgeTopMats, 0, h, 0, thick + 0.08, 0.16, len);
           } else {
-            const wall = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), blockWallMat);
-            wall.position.y = h / 2; wall.castShadow = true;
-            const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.08, 0.1, len + 0.04), copingMat);
-            cap.position.y = h + 0.05;
-            g.add(wall, cap);
+            pushLocalMatrix(blockWallMats, 0, h / 2, 0, thick, h, len);
+            pushLocalMatrix(blockCapMats, 0, h + 0.05, 0, thick + 0.08, 0.1, len + 0.04);
           }
-          scene.add(g);
         }
 
+        // 各街区の公園・コンビニ・ブロック塀＆生垣・戸建て住宅を配置
         for (let hi = 0; hi < hRoads.length - 1; hi++) {
           const rTop = hRoads[hi], rBot = hRoads[hi + 1];
           const zMin = rTop.coord + getRoadTotalHalfWidth(rTop) + 0.15;
@@ -1642,18 +1711,18 @@
           }
         }
 
-        // 街路灯
+        // 街路灯（InstancedMeshで集約）
         const lampPositions = [-148, -82, -28, 28, 82, 148];
+        const sharedLampBulbMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+        streetLampBulbs.push(sharedLampBulbMat);
         function addStreetLamp(x, z, armRotY) {
-          const g = new THREE.Group();
-          g.position.set(x, 0, z); g.rotation.y = armRotY;
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.2, 8), poleMat); pole.position.y = 3.1;
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.8, 6), poleMat); arm.rotation.z = Math.PI / 2; arm.position.set(0.9, 6.0, 0);
-          const bulbMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-          streetLampBulbs.push(bulbMat);
-          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, 0.28), bulbMat); lamp.position.set(1.65, 5.92, 0);
-          g.add(pole, arm, lamp);
-          scene.add(g);
+          pObj.position.set(x, 0, z);
+          pObj.rotation.set(0, armRotY, 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
+          pushLocalMatrix(lampPoleMats, 0, 3.1, 0, 1, 1, 1);
+          pushLocalMatrix(lampArmMats, 0.9, 6.0, 0, 1, 1, 1, 0, 0, Math.PI / 2);
+          pushLocalMatrix(lampBulbMats, 1.65, 5.92, 0, 0.65, 0.14, 0.28);
         }
         [hRoads[1], hRoads[3], hRoads[5]].forEach(hr => {
           const off = getRoadTotalHalfWidth(hr) + 0.45;
@@ -1698,10 +1767,46 @@
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * Math.PI * 2;
           const dist = 470 + rand() * 65, mh = 55 + rand() * 65, mr = 75 + rand() * 55;
-          const m = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mountainMat);
-          m.position.set(Math.cos(a) * dist, mh / 2 - 4, Math.sin(a) * dist);
-          scene.add(m);
+          pObj.position.set(Math.cos(a) * dist, mh / 2 - 4, Math.sin(a) * dist);
+          pObj.rotation.set(0, 0, 0);
+          pObj.scale.set(1, 1, 1);
+          pObj.updateMatrix();
+          pushLocalMatrix(mountainMats, 0, 0, 0, mr, mh, mr);
         }
+
+        // 収集した全街並みオブジェクトをInstancedMeshとして一括登録（約2,000ドローコール→約30ドローコールへ圧縮）
+        const unitBox = new THREE.BoxGeometry(1, 1, 1);
+        const unitPlane = new THREE.PlaneGeometry(1, 1);
+        const unitRoofCone = new THREE.ConeGeometry(1, 1, 4);
+        const unitMtnCone = new THREE.ConeGeometry(1, 1, 6);
+        const treeTrunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 2.2, 6);
+        const treeCrownGeo = new THREE.DodecahedronGeometry(1.65, 0);
+        const lampPoleGeo = new THREE.CylinderGeometry(0.07, 0.1, 6.2, 6);
+        const lampArmGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.8, 6);
+
+        createStaticInstancedMesh(unitBox, foundationMat, houseBaseMats, false, true);
+        houseSidingMats.forEach((mat, idx) => createStaticInstancedMesh(unitBox, mat, houseBodyByMat[idx], true, true));
+        roofMats.forEach((mat, idx) => createStaticInstancedMesh(unitRoofCone, mat, houseRoofByMat[idx], false, false));
+        createStaticInstancedMesh(unitBox, doorMat, houseDoorMats, false, false);
+        createStaticInstancedMesh(unitBox, balconyMat, houseBalMats, false, false);
+        houseWinMats.forEach((mat, idx) => createStaticInstancedMesh(unitPlane, mat, houseWinByMat[idx], false, false));
+
+        createStaticInstancedMesh(unitBox, [
+          bldgFacadeMat, bldgFacadeMat, bldgRoofMat, bldgRoofMat, bldgFacadeMat, bldgFacadeMat
+        ], aptBodyMats, false, false);
+        createStaticInstancedMesh(unitBox, copingMat, aptParaMats, false, false);
+
+        createStaticInstancedMesh(treeTrunkGeo, treeTrunkMat, treeTrunkMats, false, false);
+        createStaticInstancedMesh(treeCrownGeo, treeLeafMat, treeCrownMats, false, false);
+        createStaticInstancedMesh(unitBox, blockWallMat, blockWallMats, false, true);
+        createStaticInstancedMesh(unitBox, copingMat, blockCapMats, false, false);
+        createStaticInstancedMesh(unitBox, hedgeMat, hedgeWallMats, false, true);
+        createStaticInstancedMesh(unitBox, hedgeTopMat, hedgeTopMats, false, false);
+
+        createStaticInstancedMesh(lampPoleGeo, poleMat, lampPoleMats, false, false);
+        createStaticInstancedMesh(lampArmGeo, poleMat, lampArmMats, false, false);
+        createStaticInstancedMesh(unitBox, sharedLampBulbMat, lampBulbMats, false, false);
+        createStaticInstancedMesh(unitMtnCone, mountainMat, mountainMats, false, false);
       }
 
       // ==========================================
@@ -1864,7 +1969,7 @@
       function getLaneCoord(road, dir, laneIdx = 0) {
         let offset = road.type === ROAD_TYPE.ARTERIAL ? (laneIdx === 0 ? 6.0 : 2.0) :
                      road.type === ROAD_TYPE.COLLECTOR ? 2.5 :
-                     road.type === ROAD_TYPE.LOCAL ? 1.45 : 0;
+                     road.type === ROAD_TYPE.LOCAL ? 1.1 : 0;
         if (road.axis === 'h') return road.coord + (dir === 1 ? -offset : offset);
         return road.coord + (dir === 1 ? offset : -offset);
       }
@@ -2041,6 +2146,13 @@
         const blinkOn = Math.floor(signalClock * 3.2) % 2 === 0;
         const pedBlinkOn = Math.floor(signalClock * 4.5) % 2 === 0;
 
+        // 毎フレーム1回だけ全車両配列を構築してGC（メモリ確保）を削減
+        frameAllVehicles.length = 0;
+        for (let i = 0; i < npcCars.length; i++) frameAllVehicles.push(npcCars[i]);
+        for (let i = 0; i < eventEntities.length; i++) {
+          if (eventEntities[i].type === 'event_vehicle') frameAllVehicles.push(eventEntities[i]);
+        }
+
         const hState = getSignalState('h'), vState = getSignalState('v');
         trafficLights.forEach(tl => {
           const st = tl.phaseAxis === 'h' ? hState : vState;
@@ -2069,8 +2181,8 @@
           }
 
           const fwdX = Math.sin(car.yaw), fwdZ = Math.cos(car.yaw);
-          const allOtherVehicles = npcCars.concat(eventEntities.filter(e => e.type === 'event_vehicle'));
-          for (const other of allOtherVehicles) {
+          for (let oi = 0; oi < frameAllVehicles.length; oi++) {
+            const other = frameAllVehicles[oi];
             if (other.id === car.id) continue;
             const dx = other.x - car.x, dz = other.z - car.z, dist = Math.hypot(dx, dz);
             const minGap = car.halfL + other.halfL + 1.1;
@@ -2336,69 +2448,73 @@
             else hasUnsigPriority = true;
 
             // 住宅街の無信号交差点（ブロック塀があり見通しが悪い交差点）を記録
-            blindCrossSpots.push({
-              edgeIdx: i, node, ix: ip.ix, iz: ip.iz,
-              moveAxis: eIn.axis, moveDir: eIn.moveDir,
-              playerRoad: eIn.road, crossRoad,
-              isStraightThrough: eIn.axis === eOut.axis
-            });
+            // ただしT字路の行き止まりでない方の道路（貫通側）を移動中は発生させない
+            const isTNonDeadEnd = (ip.branchCount === 3 && eIn.axis !== ip.stopAxis);
+            if (!isTNonDeadEnd) {
+              blindCrossSpots.push({
+                edgeIdx: i, node, ix: ip.ix, iz: ip.iz,
+                moveAxis: eIn.axis, moveDir: eIn.moveDir,
+                playerRoad: eIn.road, crossRoad,
+                isStraightThrough: eIn.axis === eOut.axis
+              });
+            }
           }
         }
 
-        const hasMidCrosswalk = edges.some(e => e.cw !== null);
-        const hasOnewayReverse = edges.some(e => e.isOnewayReverse);
-
-        // モード別の必須通過条件チェック
+        // 右左折を必ず1回以上含むこと
         if (turnCount < 1) return null;
+
+        // モードごとの必須通過条件チェック
+        const hasCw = edges.some(e => e.cw !== null);
+        const hasOnewayRev = edges.some(e => e.isOnewayReverse);
+
         if (modeKey === 'beginner') {
           if (!edges[0].road.hasSidewalk) return null;
-          if (!hasMidCrosswalk || !hasSignal) return null;
-          if (blindCrossSpots.length === 0) return null;
-          // ボールクエスト用の直線区間（信号なし横断歩道なし＆一方通行逆走なし）
+          if (!hasCw || !hasSignal || blindCrossSpots.length === 0) return null;
           const hasBallEdge = edges.some(e => !e.cw && !e.isOnewayReverse && e.len >= 50);
           if (!hasBallEdge) return null;
         } else if (modeKey === 'intermediate') {
-          if (!edges[0].road.hasSidewalk || turnCount < 2) return null;
-          if (!hasOnewayReverse || !hasUnsigStop || !hasUnsigPriority || !hasSignal) return null;
-          // 自転車は歩道なし道路では必ず車道左側を通るため、途中横断は歩道あり2車線道路に限定
-          const colCandidates = edges.filter(e => e.road.type === ROAD_TYPE.COLLECTOR && e.road.hasSidewalk && !e.cw);
-          if (colCandidates.length === 0) return null;
-          const chosen = colCandidates[Math.floor(Math.random() * colCandidates.length)];
+          if (!edges[0].road.hasSidewalk) return null;
+          if (!hasOnewayRev || !hasUnsigStop || !hasUnsigPriority || !hasSignal) return null;
+          // 自転車は歩道あり2車線道路で横断歩道のない途中横断を行う
+          const crossCandidates = edges.filter(e =>
+            e.road.type === ROAD_TYPE.COLLECTOR && e.road.hasSidewalk && !e.cw && e.len >= 45
+          );
+          if (crossCandidates.length === 0) return null;
+          const chosen = crossCandidates[Math.floor(Math.random() * crossCandidates.length)];
           chosen.midCrossPos = (chosen.p1 + chosen.p2) / 2;
         } else if (modeKey === 'advanced') {
-          if (!edges[0].road.hasSidewalk || turnCount < 2) return null;
-          if (!hasMidCrosswalk || !hasSignal || !hasUnsigPriority) return null;
-          const multiCandidates = edges.filter(e =>
-            (e.road.type === ROAD_TYPE.COLLECTOR || e.road.type === ROAD_TYPE.ARTERIAL) && !e.cw
+          if (!edges[0].road.hasSidewalk) return null;
+          if (!hasCw || !hasSignal || !hasUnsigPriority) return null;
+          // 2車線または4車線道路で横断歩道のない途中横断を行う
+          const crossCandidates = edges.filter(e =>
+            (e.road.type === ROAD_TYPE.COLLECTOR || e.road.type === ROAD_TYPE.ARTERIAL) && !e.cw && e.len >= 45
           );
-          if (multiCandidates.length === 0) return null;
-          const chosen = multiCandidates[Math.floor(Math.random() * multiCandidates.length)];
+          if (crossCandidates.length === 0) return null;
+          const chosen = crossCandidates[Math.floor(Math.random() * crossCandidates.length)];
           chosen.midCrossPos = (chosen.p1 + chosen.p2) / 2;
-        } else if (modeKey === 'expert') {
-          if (turnCount < 2 || hasOnewayReverse || !hasSignal) return null;
         }
 
-        // 各エッジの走行ライン（自動車は車線、歩行者・自転車は歩道／路肩）を決定
         const waypoints = [];
         let cwEventInfo = null;
 
         if (isCar) {
+          // 自動車（特級）：各エッジの左側車線ラインを算出して接続
           for (let i = 0; i < edges.length; i++) {
             const e = edges[i];
             e.lineCoord = getLaneCoord(e.road, e.moveDir, 0);
           }
 
-          // スタート点（最初のエッジ上で最初の交差点から22m離れた位置）
           const e0 = edges[0];
-          const sPos0 = e0.p1 + e0.moveDir * Math.min(22, e0.len * 0.35);
-          waypoints.push(e0.axis === 'h' ? { x: sPos0, z: e0.lineCoord } : { x: e0.lineCoord, z: sPos0 });
+          const sPos = e0.p1 + e0.moveDir * Math.min(18, e0.len * 0.35);
+          waypoints.push(e0.axis === 'h' ? { x: sPos, z: e0.lineCoord } : { x: e0.lineCoord, z: sPos });
 
-          // 中間ノード（直交エッジはライン交点）
           for (let i = 0; i < edges.length - 1; i++) {
-            const eIn = edges[i], eOut = edges[i + 1];
-            if (eIn.axis !== eOut.axis) {
-              const cx = eIn.axis === 'h' ? eOut.lineCoord : eIn.lineCoord;
-              const cz = eIn.axis === 'h' ? eIn.lineCoord : eOut.lineCoord;
+            const e = edges[i];
+            const eNext = edges[i + 1];
+            if (e.axis !== eNext.axis) {
+              const cx = e.axis === 'h' ? eNext.lineCoord : e.lineCoord;
+              const cz = e.axis === 'h' ? e.lineCoord : eNext.lineCoord;
               waypoints.push({ x: cx, z: cz });
             }
           }
@@ -2999,6 +3115,7 @@
       // 10. 危険イベントシステム（共通基盤 ＋ 初級全4イベント）
       // ==========================================
       const eventEntities = [];
+      const frameAllVehicles = [];
       let eventEntitySeq = 0;
 
       const activeEventFlags = {
@@ -3204,8 +3321,9 @@
 
             // 走行中も既存AI車両・他のイベント車両と重ならないよう前方車間距離を維持（プレイヤーには停止しない）
             const fwdX = Math.sin(this.yaw), fwdZ = Math.cos(this.yaw);
-            const allOthers = npcCars.concat(eventEntities.filter(e => e.type === 'event_vehicle'));
-            for (const other of allOthers) {
+            const allOthers = frameAllVehicles.length > 0 ? frameAllVehicles : npcCars;
+            for (let oi = 0; oi < allOthers.length; oi++) {
+              const other = allOthers[oi];
               if (other.id === this.id) continue;
               const dx = other.x - this.x, dz = other.z - this.z;
               const dist = Math.hypot(dx, dz);
@@ -3421,8 +3539,11 @@
 
             if (shouldTriggerCw) {
               // プレイヤーと同じ方角に走行し、進行先車線で止まり切れない車を出現させる
+              // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
               const spawnLane = (cwRoad.type === ROAD_TYPE.ARTERIAL && !isLeftWalk) ? 1 : 0;
-              const rawSpawnPos = cwAlong - carDir * 24.0;
+              const isPlayerRunning = player.mode === 'walk' && (keys.shift || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
+              const spawnDist = isPlayerRunning ? 10.0 : 12.0;
+              const rawSpawnPos = cwAlong - carDir * spawnDist;
               const spawnPos = Math.max(cwRoad.min + 4, Math.min(cwRoad.max - 4, rawSpawnPos));
               const spawned = spawnEventVehicle({
                 specIdx: 1, color: 0xb91c1c,
@@ -3454,10 +3575,14 @@
                   Math.abs(pAlong - crossCenter) < crossHalf - 0.3 &&
                   Math.abs(pPerp - rl.perpCoord) < 5.2) {
                 const crossAxis = rl.crossRoad.axis;
+                // 東西・南北どちらの交差道路でもプレイヤー進入側の手前車線から出現するよう pAlong で比較
                 const carDir = crossAxis === 'h'
-                  ? (pPerp <= crossCenter ? 1 : -1)
+                  ? (pAlong <= crossCenter ? 1 : -1)
                   : (pAlong >= crossCenter ? 1 : -1);
-                const crossStartPos = rl.perpCoord - carDir * 24.0;
+                // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
+                const isPlayerRunning = player.mode === 'walk' && (keys.shift || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
+                const spawnDist = isPlayerRunning ? 10.0 : 12.0;
+                const crossStartPos = rl.perpCoord - carDir * spawnDist;
                 const clampedPos = Math.max(rl.crossRoad.min + 4, Math.min(rl.crossRoad.max - 4, crossStartPos));
                 const spawned = spawnEventVehicle({
                   specIdx: 1, color: 0x1d4ed8,
@@ -3596,12 +3721,15 @@
       }
 
       // ==========================================
-      // 11. 道路移動判定・一方通行＆左側通行・接触判定
+      // 11. 道路移動判定・接触判定（通常AI＋イベントエンティティ）
       // ==========================================
       function isPointWalkable(x, z, mode) {
         if (Math.abs(x) > HALF_WORLD - 3 || Math.abs(z) > HALF_WORLD - 3) return false;
         for (const r of allRoads) {
-          const halfW = mode === 'car' ? (r.width / 2) : getRoadTotalHalfWidth(r);
+          // 生活道路(local)は全幅6.4mのうち左右0.2mを車が通らない空間として扱う
+          const halfW = mode === 'car'
+            ? (r.type === ROAD_TYPE.LOCAL ? (r.width / 2 - 0.2) : (r.width / 2))
+            : getRoadTotalHalfWidth(r);
           if (r.axis === 'h') {
             if (x >= r.min && x <= r.max && Math.abs(z - r.coord) <= halfW) return true;
           } else {
@@ -3623,30 +3751,6 @@
 
       function isOnSidewalkOnly(x, z) {
         return !isPointWalkable(x, z, 'car') && isPointWalkable(x, z, 'walk');
-      }
-
-      function checkOnewayDirection(x, z, dx, dz) {
-        for (const hr of hRoads) {
-          if (hr.type !== ROAD_TYPE.ONEWAY) continue;
-          if (x >= hr.min && x <= hr.max && Math.abs(z - hr.coord) <= hr.width / 2 + 0.3) {
-            let inCross = false;
-            for (const vr of vRoads) {
-              if (Math.abs(x - vr.coord) < vr.width / 2 + 0.4) { inCross = true; break; }
-            }
-            if (!inCross && dx * hr.dir < -0.0001) return 'wrong';
-          }
-        }
-        for (const vr of vRoads) {
-          if (vr.type !== ROAD_TYPE.ONEWAY) continue;
-          if (z >= vr.min && z <= vr.max && Math.abs(x - vr.coord) <= vr.width / 2 + 0.3) {
-            let inCross = false;
-            for (const hr of hRoads) {
-              if (Math.abs(z - hr.coord) < hr.width / 2 + 0.4) { inCross = true; break; }
-            }
-            if (!inCross && dz * vr.dir < -0.0001) return 'wrong';
-          }
-        }
-        return 'ok';
       }
 
       function getCollidingThreat(px, pz, pRadius) {
@@ -3691,70 +3795,31 @@
       let crashMarkerMesh = null;
 
       function initPlayerReplayMeshes() {
-        // 車
         const carG = new THREE.Group();
-        const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 4.45), new THREE.MeshLambertMaterial({ color: 0x2563eb }));
-        carBody.position.y = 0.70;
-        const carCab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.62, 2.35), new THREE.MeshLambertMaterial({ color: 0x3b82f6 }));
-        carCab.position.set(0, 1.35, -0.15);
-        const carGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.44, 1.95), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-        carGlass.position.set(0, 1.36, -0.15);
-        carG.add(carBody, carCab, carGlass);
-        const wGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 10);
-        const wMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
-        [[0.85, 1.35], [-0.85, 1.35], [0.85, -1.35], [-0.85, -1.35]].forEach(([wx, wz]) => {
-          const w = new THREE.Mesh(wGeo, wMat);
-          w.rotation.z = Math.PI / 2;
-          w.position.set(wx, 0.33, wz);
-          carG.add(w);
-        });
-        carG.visible = false;
-        scene.add(carG);
+        const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 4.45), new THREE.MeshLambertMaterial({ color: 0x2563eb })); carBody.position.y = 0.70;
+        const carCab = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.62, 2.35), new THREE.MeshLambertMaterial({ color: 0x3b82f6 })); carCab.position.set(0, 1.35, -0.15);
+        carG.add(carBody, carCab); carG.visible = false; scene.add(carG);
         playerReplayMeshes.car = carG;
 
-        // 自転車
         const bikeG = new THREE.Group();
-        const bWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12);
-        const bWheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
-        [0.58, -0.58].forEach(wz => {
-          const w = new THREE.Mesh(bWheelGeo, bWheelMat);
-          w.rotation.z = Math.PI / 2;
-          w.position.set(0, 0.32, wz);
-          bikeG.add(w);
-        });
-        const bFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 1.15), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 }));
-        bFrame.position.set(0, 0.62, 0);
-        const bHandle = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.08), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
-        bHandle.position.set(0, 0.98, 0.48);
-        const bTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.24), new THREE.MeshLambertMaterial({ color: 0x2563eb }));
-        bTorso.position.set(0, 1.15, -0.05);
-        const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
-        bHead.position.set(0, 1.54, 0);
-        bikeG.add(bFrame, bHandle, bTorso, bHead);
-        bikeG.visible = false;
-        scene.add(bikeG);
+        const bFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 1.15), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 })); bFrame.position.set(0, 0.62, 0);
+        const bTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.24), new THREE.MeshLambertMaterial({ color: 0x2563eb })); bTorso.position.set(0, 1.15, -0.05);
+        const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfde68a })); bHead.position.set(0, 1.54, 0);
+        bikeG.add(bFrame, bTorso, bHead); bikeG.visible = false; scene.add(bikeG);
         playerReplayMeshes.bicycle = bikeG;
 
-        // 歩行者
         const walkG = new THREE.Group();
-        const wLegs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.22), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-        wLegs.position.y = 0.28;
-        const wBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.24), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
-        wBody.position.y = 0.80;
-        const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
-        wHead.position.y = 1.22;
-        walkG.add(wLegs, wBody, wHead);
-        walkG.visible = false;
-        scene.add(walkG);
+        const wLegs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.22), new THREE.MeshLambertMaterial({ color: 0x1e293b })); wLegs.position.y = 0.28;
+        const wBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.24), new THREE.MeshLambertMaterial({ color: 0x38bdf8 })); wBody.position.y = 0.80;
+        const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfde68a })); wHead.position.y = 1.22;
+        walkG.add(wLegs, wBody, wHead); walkG.visible = false; scene.add(walkG);
         playerReplayMeshes.walk = walkG;
 
         crashMarkerMesh = new THREE.Mesh(
           new THREE.RingGeometry(1.5, 2.1, 32),
           new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
         );
-        crashMarkerMesh.rotation.x = -Math.PI / 2;
-        crashMarkerMesh.position.y = 0.08;
-        crashMarkerMesh.visible = false;
+        crashMarkerMesh.rotation.x = -Math.PI / 2; crashMarkerMesh.position.y = 0.08; crashMarkerMesh.visible = false;
         scene.add(crashMarkerMesh);
       }
 
@@ -3780,7 +3845,8 @@
       function startCrashReplay(hitEntity) {
         if (replayState.active) return;
         gameState.screen = 'gameover';
-
+        isDragging = false;
+        activeDragPointerId = null;
         const rawSnaps = replayHistory.map(item => item.snap);
         rawSnaps.push(captureSnapshot());
         const frames = rawSnaps.map(s => ({
@@ -3804,7 +3870,6 @@
         eventEntities.forEach(e => { if (e.mesh) e.mesh.visible = (e === hitEntity); });
 
         player.speed = 0;
-        isDragging = false;
         alertBanner.classList.add('hidden');
         document.getElementById('cockpitOverlay').classList.add('hidden');
         document.getElementById('playHud').classList.add('hidden');
@@ -3856,6 +3921,8 @@
         replayState.active = false;
         replayState.hitEntity = null;
         gameState.screen = 'playing';
+        isDragging = false;
+        activeDragPointerId = null;
         replayOverlayEl.classList.add('hidden');
         document.getElementById('cockpitOverlay').classList.remove('hidden');
         document.getElementById('playHud').classList.remove('hidden');
@@ -3870,13 +3937,9 @@
         player.speed = 0;
         player.lookYawOffset = 0;
         player.lookPitchOffset = 0;
-        isDragging = false;
-        hitAlertCooldown = 2.0;
-
-        // 俯瞰カメラでついたZ軸の傾きをリセット
+        hitCooldown = 2.0;
         camera.rotation.order = 'YXZ';
         camera.rotation.set(0, -player.heading, 0);
-
         npcCars.forEach(c => { c.mesh.visible = true; c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.yaw; });
         eventEntities.forEach(e => { if (e.mesh) e.mesh.visible = true; });
         replayHistory.length = 0;
@@ -3951,6 +4014,7 @@
         replayState.active = false;
         replayState.hitEntity = null;
         isDragging = false;
+        activeDragPointerId = null;
         clearCourseVisuals();
         clearAllEventEntities();
         replayHistory.length = 0;
@@ -3978,8 +4042,7 @@
         replayState.active = false;
         replayHistory.length = 0;
         isDragging = false;
-        hitAlertCooldown = 0;
-        courseWarnCooldown = 0;
+        activeDragPointerId = null;
 
         Object.values(playerReplayMeshes).forEach(m => { m.visible = false; });
         if (crashMarkerMesh) crashMarkerMesh.visible = false;
@@ -4004,17 +4067,14 @@
         player.speed = 0;
         player.lookYawOffset = 0;
         player.lookPitchOffset = 0;
-        player.currentYOffset = (player.mode !== 'car' && isOnSidewalkOnly(player.x, player.z)) ? SIDEWALK_HEIGHT : 0;
+        hitCooldown = 0;
 
-        // タイトル俯瞰カメラのZ軸ロール角を完全にリセットして水平視点を保証
-        const m = MODES[player.mode];
-        camera.position.set(player.x, m.eyeHeight + player.currentYOffset, player.z);
+        // 俯瞰視点(lookAt)で発生したロール角(Z回転)を水平にリセット
         camera.rotation.order = 'YXZ';
         camera.rotation.set(0, -player.heading, 0);
 
         setupModeEvents(modeKey);
 
-        // UI表示切替（初級〜特級は乗り物切替・昼夕夜切替を非表示）
         const isFree = modeKey === 'free';
         courseModeBadgeEl.textContent = cfg.label;
         remainDistBlockEl.classList.toggle('hidden', isFree);
@@ -4033,13 +4093,14 @@
         replayOverlayEl.classList.add('hidden');
         playHudEl.classList.remove('hidden');
         cockpitOverlayEl.classList.remove('hidden');
+        drawMinimap();
       }
 
       // ==========================================
       // 14. プレイヤー更新・コース逸脱防止・ゴール判定
       // ==========================================
       let courseWarnCooldown = 0;
-      let hitAlertCooldown = 0;
+      let hitCooldown = 0;
 
       function updatePlayer(dt) {
         const m = MODES[player.mode];
@@ -4086,56 +4147,41 @@
         const dx = Math.sin(player.heading) * player.speed * dt;
         const dz = -Math.cos(player.heading) * player.speed * dt;
         const nextX = player.x + dx, nextZ = player.z + dz;
-        const isReversing = player.speed < -0.05;
-        let blockedByOneway = false;
         let hitThreat = null;
 
         if (courseWarnCooldown > 0) courseWarnCooldown -= dt;
-        if (hitAlertCooldown > 0) hitAlertCooldown -= dt;
+        if (hitCooldown > 0) hitCooldown -= dt;
 
         if (Math.abs(dx) > 0.0001) {
-          const owX = checkOnewayDirection(nextX, player.z, dx, 0);
-          if (owX === 'wrong' && m.restrictedOneway && !isReversing) {
-            blockedByOneway = true;
-          } else {
-            const colX = getCollidingThreat(nextX, player.z, m.radius);
-            if (colX) { hitThreat = colX; player.speed = 0; }
-            else if (!isWithinCourseCorridor(nextX, player.z, player.x, player.z)) {
-              if (courseWarnCooldown <= 0) {
-                showAlert('コースを外れています', '光の矢印に沿って進みましょう', 'warn');
-                courseWarnCooldown = 2.0;
-              }
-            } else if (isCircleWalkable(nextX, player.z, m.radius, player.mode)) {
-              player.x = nextX;
-            } else { player.speed *= 0.25; }
-          }
+          const colX = getCollidingThreat(nextX, player.z, m.radius);
+          if (colX) { hitThreat = colX; player.speed = 0; }
+          else if (!isWithinCourseCorridor(nextX, player.z, player.x, player.z)) {
+            player.speed *= 0.2;
+            if (courseWarnCooldown <= 0) {
+              showAlert('コースを外れています', ballQuest.returningToGuide ? '黄色い矢印に沿って光のガイドに戻りましょう' : '光の矢印に沿って進みましょう', 'warn');
+              courseWarnCooldown = 2.0;
+            }
+          } else if (isCircleWalkable(nextX, player.z, m.radius, player.mode)) {
+            player.x = nextX;
+          } else { player.speed *= 0.25; }
         }
 
         if (Math.abs(dz) > 0.0001) {
-          const owZ = checkOnewayDirection(player.x, nextZ, 0, dz);
-          if (owZ === 'wrong' && m.restrictedOneway && !isReversing) {
-            blockedByOneway = true;
-          } else {
-            const colZ = getCollidingThreat(player.x, nextZ, m.radius);
-            if (colZ) { hitThreat = colZ; player.speed = 0; }
-            else if (!isWithinCourseCorridor(player.x, nextZ, player.x, player.z)) {
-              if (courseWarnCooldown <= 0) {
-                showAlert('コースを外れています', '光の矢印に沿って進みましょう', 'warn');
-                courseWarnCooldown = 2.0;
-              }
-            } else if (isCircleWalkable(player.x, nextZ, m.radius, player.mode)) {
-              player.z = nextZ;
-            } else { player.speed *= 0.25; }
-          }
-        }
-
-        if (blockedByOneway) {
-          player.speed = 0;
-          showAlert('進入禁止（一方通行）', '自動車は一方通行を逆走できません', 'danger');
+          const colZ = getCollidingThreat(player.x, nextZ, m.radius);
+          if (colZ) { hitThreat = colZ; player.speed = 0; }
+          else if (!isWithinCourseCorridor(player.x, nextZ, player.x, player.z)) {
+            player.speed *= 0.2;
+            if (courseWarnCooldown <= 0) {
+              showAlert('コースを外れています', ballQuest.returningToGuide ? '黄色い矢印に沿って光のガイドに戻りましょう' : '光の矢印に沿って進みましょう', 'warn');
+              courseWarnCooldown = 2.0;
+            }
+          } else if (isCircleWalkable(player.x, nextZ, m.radius, player.mode)) {
+            player.z = nextZ;
+          } else { player.speed *= 0.25; }
         }
 
         if (!hitThreat) hitThreat = getCollidingThreat(player.x, player.z, m.radius);
-        if (hitThreat && hitAlertCooldown <= 0) {
+        if (hitThreat && hitCooldown <= 0) {
           const isCrash = (player.mode === 'car' || player.mode === 'bicycle') ||
                           (player.mode === 'walk' && (hitThreat.speed === undefined || hitThreat.speed > 0.3));
           if (isCrash) {
@@ -4144,14 +4190,13 @@
           }
         }
 
-        // ゴール判定＆残り距離更新
         if (courseState.active && courseState.goal) {
           const distGoal = Math.hypot(player.x - courseState.goal.x, player.z - courseState.goal.z);
           remainDistValueEl.textContent = Math.max(0, Math.round(distGoal));
           if (distGoal < 3.4) {
             if (ballQuest.enabled && !ballQuest.collected) {
               if (courseWarnCooldown <= 0) {
-                showAlert('ボールを拾ってからゴールしよう！', 'ミニマップの黄色い点を確認してください', 'warn');
+                showAlert('ボールを拾ってからゴールしよう！', 'ミニマップの⚽の位置を確認してください', 'warn');
                 courseWarnCooldown = 2.5;
               }
             } else {
@@ -4191,25 +4236,40 @@
       }
 
       // ==========================================
-      // 15. ミニマップ描画（道路・ルート線・最短復帰ルート・ゴール・ボール・プレイヤー）
+      // 15. ミニマップ描画（道路背景キャッシュ＋20fps更新で軽量化）
       // ==========================================
       const miniCanvas = document.getElementById('minimapCanvas');
       const miniCtx = miniCanvas.getContext('2d');
+      let minimapBgCanvas = null;
+      let minimapDrawAccum = 0;
 
-      function drawMinimap() {
+      function ensureMinimapBgCache() {
         const w = miniCanvas.width, h = miniCanvas.height;
-        miniCtx.fillStyle = '#1e293b';
-        miniCtx.fillRect(0, 0, w, h);
+        if (minimapBgCanvas && minimapBgCanvas.width === w && minimapBgCanvas.height === h) return;
+        minimapBgCanvas = document.createElement('canvas');
+        minimapBgCanvas.width = w;
+        minimapBgCanvas.height = h;
+        const bgCtx = minimapBgCanvas.getContext('2d');
+        bgCtx.fillStyle = '#1e293b';
+        bgCtx.fillRect(0, 0, w, h);
         const scale = w / (HALF_WORLD * 2);
         const toMx = wx => (wx + HALF_WORLD) * scale;
         const toMz = wz => (wz + HALF_WORLD) * scale;
-
-        miniCtx.fillStyle = '#64748b';
+        bgCtx.fillStyle = '#64748b';
         allRoads.forEach(r => {
           const rw = Math.max(2.5, r.width * scale);
-          if (r.axis === 'h') miniCtx.fillRect(toMx(r.min), toMz(r.coord) - rw / 2, (r.max - r.min) * scale, rw);
-          else miniCtx.fillRect(toMx(r.coord) - rw / 2, toMz(r.min), rw, (r.max - r.min) * scale);
+          if (r.axis === 'h') bgCtx.fillRect(toMx(r.min), toMz(r.coord) - rw / 2, (r.max - r.min) * scale, rw);
+          else bgCtx.fillRect(toMx(r.coord) - rw / 2, toMz(r.min), rw, (r.max - r.min) * scale);
         });
+      }
+
+      function drawMinimap() {
+        ensureMinimapBgCache();
+        const w = miniCanvas.width, h = miniCanvas.height;
+        miniCtx.drawImage(minimapBgCanvas, 0, 0);
+        const scale = w / (HALF_WORLD * 2);
+        const toMx = wx => (wx + HALF_WORLD) * scale;
+        const toMz = wz => (wz + HALF_WORLD) * scale;
 
         // 光のコース線
         if (courseState.active && courseState.waypoints.length >= 2) {
@@ -4362,22 +4422,33 @@
       bindHoldBtn(document.getElementById('btnRun'), 'shift');
 
       // マウスドラッグ＆スマホスワイプ（周囲確認 / リプレイ俯瞰回転）
+      // スマホのタッチスワイプ時は視界の向き変化をスワイプ向きと逆（自然なパン方向）にする
       renderer.domElement.addEventListener('pointerdown', e => {
+        if (activeDragPointerId !== null) return;
+        activeDragPointerId = e.pointerId;
         isDragging = true;
         lastPointerX = e.clientX;
         lastPointerY = e.clientY;
       });
-      window.addEventListener('pointerup', () => { isDragging = false; });
+      function endDragPointer(e) {
+        if (activeDragPointerId !== null && e.pointerId === activeDragPointerId) {
+          isDragging = false;
+          activeDragPointerId = null;
+        }
+      }
+      window.addEventListener('pointerup', endDragPointer);
+      window.addEventListener('pointercancel', endDragPointer);
       window.addEventListener('pointermove', e => {
-        if (!isDragging) return;
+        if (!isDragging || e.pointerId !== activeDragPointerId) return;
         const dx = e.clientX - lastPointerX, dy = e.clientY - lastPointerY;
         lastPointerX = e.clientX; lastPointerY = e.clientY;
         if (replayState.active) {
           replayState.orbitAngle += dx * 0.008;
           replayState.orbitPitch = Math.max(0.15, Math.min(1.25, replayState.orbitPitch + dy * 0.005));
         } else if (gameState.screen === 'playing') {
-          player.lookYawOffset = Math.max(-Math.PI * 0.75, Math.min(Math.PI * 0.75, player.lookYawOffset - dx * 0.005));
-          player.lookPitchOffset = Math.max(-0.45, Math.min(0.45, player.lookPitchOffset - dy * 0.004));
+          const dirSign = e.pointerType === 'touch' ? 1 : -1;
+          player.lookYawOffset = Math.max(-Math.PI * 0.75, Math.min(Math.PI * 0.75, player.lookYawOffset + dirSign * dx * 0.005));
+          player.lookPitchOffset = Math.max(-0.45, Math.min(0.45, player.lookPitchOffset + dirSign * dy * 0.004));
         }
       });
 
@@ -4421,7 +4492,11 @@
           updateSignalsAndNPCs(dt);
           updateModeEvents(dt);
           recordReplayFrame(dt);
-          drawMinimap();
+          minimapDrawAccum += dt;
+          if (minimapDrawAccum >= 0.05) {
+            minimapDrawAccum = 0;
+            drawMinimap();
+          }
         }
 
         renderer.render(scene, camera);
@@ -4436,6 +4511,7 @@
           buildSignalizedIntersections3D();
           buildMidblockCrosswalks();
           buildOnewayAndStopSigns();
+          flushFlatRects();
           buildCityAndScenery();
           initNPCCars();
           initPlayerReplayMeshes();
