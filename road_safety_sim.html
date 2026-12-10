@@ -99,6 +99,12 @@
       transform: scale(0.94);
       border-color: rgba(147, 197, 253, 0.85);
     }
+    .vctrl-btn.run-active {
+      background: rgba(245, 158, 11, 0.94);
+      color: #0f172a;
+      border-color: #fef3c7;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.65);
+    }
 
     @keyframes shake {
       0%, 100% { transform: translate(-50%, 0); }
@@ -416,7 +422,7 @@
       <!-- 右側：前後・ブレーキ・走る -->
       <div class="flex items-end gap-2 pointer-events-auto">
         <div class="flex flex-col gap-2">
-          <button id="btnRun" class="vctrl-btn hidden px-3.5 h-11 rounded-xl text-xs font-black flex items-center justify-center border-amber-400/50 text-amber-200">走る</button>
+          <button id="btnRun" class="vctrl-btn hidden px-3.5 h-11 rounded-xl text-xs font-black flex items-center justify-center border-amber-400/50 text-amber-200" aria-pressed="false">走る</button>
           <button id="btnBrake" class="vctrl-btn px-3.5 h-12 rounded-xl text-xs font-black flex items-center justify-center border-rose-400/50 text-rose-200">ブレーキ</button>
         </div>
         <div class="flex flex-col gap-2">
@@ -663,6 +669,7 @@
         up: false, down: false, left: false, right: false,
         brake: false, shift: false, lookLeft: false, lookRight: false
       };
+      let touchRunToggle = false;
 
       let isDragging = false;
       let activeDragPointerId = null;
@@ -779,7 +786,7 @@
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('自転車を除く', 128, 285);
         } else if (kind === 'crosswalk_jp') {
-          // 日本の指示標識 407-A「横断歩道」（五角形・本物の標識青・中折れ帽の歩行者・遠近ゼブラ5本）
+          // 日本の指示標識 407-A「横断歩道」（全高512基準・縦辺を半分160pxにした本物比率の五角形・中折れ帽の歩行者・台形1つ＋ひざ横の平行四辺形2つ）
           c.width = 512; c.height = 512;
 
           function traceRoundedPoly(pts, radius) {
@@ -800,50 +807,62 @@
             ctx.closePath();
           }
 
-          // 外周の青い縁（五角形）
-          const outerPts = [[256, 14], [494, 178], [494, 496], [18, 496], [18, 178]];
+          // 外周の青い縁（頂点は元の512高さ基準 y=14、下辺 y=496、縦辺は半分の160px: y=336〜496）
+          const outerPts = [[256, 14], [494, 336], [494, 496], [18, 496], [18, 336]];
           traceRoundedPoly(outerPts, 20);
           ctx.fillStyle = '#0054a6';
           ctx.fill();
 
           // 白い縁取り
-          const whitePts = [[256, 30], [478, 185], [478, 480], [34, 480], [34, 185]];
+          const whitePts = [[256, 38], [480, 341], [480, 482], [32, 482], [32, 341]];
           traceRoundedPoly(whitePts, 14);
           ctx.fillStyle = '#f8fafc';
           ctx.fill();
 
           // 内側の標識ブルー（反射シート風のわずかな縦グラデーション）
-          const innerPts = [[256, 48], [460, 194], [460, 462], [52, 462], [52, 194]];
+          const innerPts = [[256, 64], [464, 346], [464, 466], [48, 466], [48, 346]];
           traceRoundedPoly(innerPts, 10);
-          const bgGrad = ctx.createLinearGradient(0, 48, 0, 462);
+          const bgGrad = ctx.createLinearGradient(0, 64, 0, 466);
           bgGrad.addColorStop(0, '#005eb8');
           bgGrad.addColorStop(0.55, '#0052a3');
           bgGrad.addColorStop(1, '#00468c');
           ctx.fillStyle = bgGrad;
           ctx.fill();
 
-          // 遠近感のある5本の白い横断歩道（台形ゼブラ）
+          // 横断歩道ライン：人の下の大きな台形1つ ＋ ひざ辺りの左右平行四辺形2つ
           ctx.fillStyle = '#f8fafc';
-          const vpX = 256, vpY = 148;
-          const zTop = 374, zBot = 448;
-          const zRatio = (zTop - vpY) / (zBot - vpY);
-          const zW = 44, zGap = 34;
-          const zStart = 256 - (5 * zW + 4 * zGap) / 2;
-          for (let i = 0; i < 5; i++) {
-            const bx0 = zStart + i * (zW + zGap);
-            const bx1 = bx0 + zW;
-            const tx0 = vpX + (bx0 - vpX) * zRatio;
-            const tx1 = vpX + (bx1 - vpX) * zRatio;
-            ctx.beginPath();
-            ctx.moveTo(tx0, zTop);
-            ctx.lineTo(tx1, zTop);
-            ctx.lineTo(bx1, zBot);
-            ctx.lineTo(bx0, zBot);
-            ctx.closePath();
-            ctx.fill();
-          }
+          // 1. 人の下の横長台形
+          ctx.beginPath();
+          ctx.moveTo(88, 396);
+          ctx.lineTo(424, 396);
+          ctx.lineTo(454, 446);
+          ctx.lineTo(58, 446);
+          ctx.closePath();
+          ctx.fill();
 
-          // 公式407-A準拠：中折れ帽（フェドーラ帽）をかぶって歩く男性シルエット（左向き）
+          // 2. ひざ辺り左側の平行四辺形
+          ctx.beginPath();
+          ctx.moveTo(96, 324);
+          ctx.lineTo(186, 324);
+          ctx.lineTo(166, 358);
+          ctx.lineTo(76, 358);
+          ctx.closePath();
+          ctx.fill();
+
+          // 3. ひざ辺り右側の平行四辺形
+          ctx.beginPath();
+          ctx.moveTo(326, 324);
+          ctx.lineTo(416, 324);
+          ctx.lineTo(436, 358);
+          ctx.lineTo(346, 358);
+          ctx.closePath();
+          ctx.fill();
+
+          // 公式407-A準拠：中折れ帽（フェドーラ帽）をかぶって歩く男性シルエット（512×512の本物五角形内にバランス配置）
+          ctx.save();
+          ctx.translate(256, 148);
+          ctx.scale(0.85, 0.85);
+          ctx.translate(-246, -95);
           ctx.fillStyle = '#f8fafc';
 
           // 中折れ帽（クラウン＋つば）
@@ -939,6 +958,7 @@
           ctx.quadraticCurveTo(258, 296, 248, 264);
           ctx.closePath();
           ctx.fill();
+          ctx.restore();
         } else if (kind === 'road_closed_player') {
           c.width = 256; c.height = 330;
           ctx.beginPath(); ctx.arc(128, 124, 110, 0, Math.PI * 2);
@@ -3754,7 +3774,7 @@
               // プレイヤーと同じ方角に走行し、進行先車線で止まり切れない車を出現させる
               // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
               const spawnLane = (cwRoad.type === ROAD_TYPE.ARTERIAL && !isLeftWalk) ? 1 : 0;
-              const isPlayerRunning = player.mode === 'walk' && (keys.shift || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
+              const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
               const spawnDist = isPlayerRunning ? 10.0 : 12.0;
               const rawSpawnPos = cwAlong - carDir * spawnDist;
               const spawnPos = Math.max(cwRoad.min + 4, Math.min(cwRoad.max - 4, rawSpawnPos));
@@ -3793,7 +3813,7 @@
                   ? (pAlong <= crossCenter ? 1 : -1)
                   : (pAlong >= crossCenter ? 1 : -1);
                 // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
-                const isPlayerRunning = player.mode === 'walk' && (keys.shift || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
+                const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
                 const spawnDist = isPlayerRunning ? 10.0 : 12.0;
                 const crossStartPos = rl.perpCoord - carDir * spawnDist;
                 const clampedPos = Math.max(rl.crossRoad.min + 4, Math.min(rl.crossRoad.max - 4, crossStartPos));
@@ -4076,6 +4096,7 @@
         gameState.screen = 'gameover';
         isDragging = false;
         activeDragPointerId = null;
+        setTouchRunToggle(false);
         const rawSnaps = replayHistory.map(item => item.snap);
         rawSnaps.push(captureSnapshot());
         const frames = rawSnaps.map(s => ({
@@ -4152,6 +4173,7 @@
         gameState.screen = 'playing';
         isDragging = false;
         activeDragPointerId = null;
+        setTouchRunToggle(false);
         replayOverlayEl.classList.add('hidden');
         document.getElementById('cockpitOverlay').classList.remove('hidden');
         document.getElementById('playHud').classList.remove('hidden');
@@ -4198,6 +4220,14 @@
       const controlsGuideLine2El = document.getElementById('controlsGuideLine2');
       const btnRunEl = document.getElementById('btnRun');
 
+      function setTouchRunToggle(active) {
+        touchRunToggle = !!active;
+        if (btnRunEl) {
+          btnRunEl.classList.toggle('run-active', touchRunToggle);
+          btnRunEl.setAttribute('aria-pressed', String(touchRunToggle));
+        }
+      }
+
       function setVehicleMode(modeKey) {
         if (!MODES[modeKey]) return;
         player.mode = modeKey;
@@ -4205,6 +4235,8 @@
         if (modeKey === 'walk') {
           player.walkTargetHeading = Math.round(player.heading / (Math.PI / 2)) * (Math.PI / 2);
           player.heading = player.walkTargetHeading;
+        } else {
+          setTouchRunToggle(false);
         }
         currentModeNameEl.textContent = MODES[modeKey].name;
         carCockpitEl.classList.toggle('hidden', modeKey !== 'car');
@@ -4244,6 +4276,7 @@
         replayState.hitEntity = null;
         isDragging = false;
         activeDragPointerId = null;
+        setTouchRunToggle(false);
         clearCourseVisuals();
         clearAllEventEntities();
         replayHistory.length = 0;
@@ -4272,6 +4305,7 @@
         replayHistory.length = 0;
         isDragging = false;
         activeDragPointerId = null;
+        setTouchRunToggle(false);
 
         Object.values(playerReplayMeshes).forEach(m => { m.visible = false; });
         if (crashMarkerMesh) crashMarkerMesh.visible = false;
@@ -4333,7 +4367,7 @@
 
       function updatePlayer(dt) {
         const m = MODES[player.mode];
-        const isRunning = player.mode === 'walk' && keys.shift;
+        const isRunning = player.mode === 'walk' && (keys.shift || touchRunToggle);
         const maxFwd = isRunning ? m.runSpeed : m.maxSpeed;
         const maxRev = isRunning ? -m.runSpeed : m.maxReverse;
 
@@ -4648,7 +4682,13 @@
       bindHoldBtn(document.getElementById('btnForward'), 'up');
       bindHoldBtn(document.getElementById('btnBackward'), 'down');
       bindHoldBtn(document.getElementById('btnBrake'), 'brake');
-      bindHoldBtn(document.getElementById('btnRun'), 'shift');
+      // 「走る」ボタンはタップで ON / OFF 切り替え（トグル式）
+      btnRunEl.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (player.mode !== 'walk') return;
+        setTouchRunToggle(!touchRunToggle);
+      });
 
       // マウスドラッグ＆スマホスワイプ（周囲確認 / リプレイ俯瞰回転）
       // スマホのタッチスワイプ時は視界の向き変化をスワイプ向きと逆（自然なパン方向）にする
@@ -4712,6 +4752,7 @@
           rafId = null;
         }
         Object.keys(keys).forEach(k => { keys[k] = false; });
+        setTouchRunToggle(false);
         isDragging = false;
         activeDragPointerId = null;
       }
