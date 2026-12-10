@@ -497,7 +497,7 @@
       const ROAD_TYPE = {
         ARTERIAL: 'arterial',   // 4車線幹線道路 (幅16m + 歩道)
         COLLECTOR: 'collector', // 2車線道路 (幅10m / 東西は歩道あり・南北は歩道なし)
-        LOCAL: 'local',         // 生活道路 中央線なし (幅6m)
+        LOCAL: 'local',         // 生活道路 中央線なし (全幅6.4m / 道路端0.2m空き・中心から3.0mまで車道)
         ONEWAY: 'oneway'        // 一方通行の生活道路 (幅5.5m)
       };
 
@@ -631,8 +631,15 @@
         { axis: 'v', road: vRoads[1], pos: 147 }
       ];
 
+      const LOCAL_EDGE_MARGIN = 0.2;
+
       function getRoadTotalHalfWidth(r) {
         return r.width / 2 + (r.hasSidewalk ? r.sidewalkW : 0);
+      }
+
+      // 車道半幅（生活道路 local は道路端0.2mを空けて道路中心から3.0mまでを車道とする）
+      function getCarriagewayHalfWidth(r) {
+        return r.type === ROAD_TYPE.LOCAL ? Math.min(3.0, Math.max(0, r.width / 2 - LOCAL_EDGE_MARGIN)) : (r.width / 2);
       }
 
       // 街並み生成用の決定論的擬似乱数
@@ -705,14 +712,13 @@
       const container = document.getElementById('canvasContainer');
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x87ceeb);
-      scene.fog = new THREE.Fog(0x87ceeb, 110, 420);
-      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 480);
-      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      scene.fog = new THREE.Fog(0x87ceeb, 75, 245);
+      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 260);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
       renderer.setSize(window.innerWidth, window.innerHeight);
-      // 高DPI端末でのピクセル描画負荷を抑えるため上限を1.35に制限
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
+      // GPU描画負荷を抑えるためピクセル比上限を1.0に固定（常時適用）
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+      renderer.shadowMap.enabled = false;
       container.appendChild(renderer.domElement);
 
       const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f4f3f, 0.72);
@@ -720,17 +726,7 @@
 
       const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
       dirLight.position.set(140, 210, 110);
-      dirLight.castShadow = true;
-      dirLight.shadow.mapSize.width = 1024;
-      dirLight.shadow.mapSize.height = 1024;
-      dirLight.shadow.camera.near = 20;
-      dirLight.shadow.camera.far = 480;
-      const dShadow = 190;
-      dirLight.shadow.camera.left = -dShadow;
-      dirLight.shadow.camera.right = dShadow;
-      dirLight.shadow.camera.top = dShadow;
-      dirLight.shadow.camera.bottom = -dShadow;
-      dirLight.shadow.bias = -0.0008;
+      dirLight.castShadow = false;
       scene.add(dirLight);
 
       const windowMaterials = [];
@@ -790,23 +786,166 @@
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('自転車を除く', 128, 285);
         } else if (kind === 'crosswalk_jp') {
-          c.width = 256; c.height = 290;
+          // 日本の指示標識 407-A「横断歩道」（五角形・本物の標識青・中折れ帽の歩行者・遠近ゼブラ5本）
+          c.width = 512; c.height = 512;
+
+          function traceRoundedPoly(pts, radius) {
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) {
+              const prev = pts[(i - 1 + pts.length) % pts.length];
+              const curr = pts[i];
+              const next = pts[(i + 1) % pts.length];
+              const v1x = prev[0] - curr[0], v1y = prev[1] - curr[1];
+              const v2x = next[0] - curr[0], v2y = next[1] - curr[1];
+              const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+              const r = Math.min(radius, l1 * 0.35, l2 * 0.35);
+              const p1x = curr[0] + (v1x / l1) * r, p1y = curr[1] + (v1y / l1) * r;
+              const p2x = curr[0] + (v2x / l2) * r, p2y = curr[1] + (v2y / l2) * r;
+              if (i === 0) ctx.moveTo(p1x, p1y); else ctx.lineTo(p1x, p1y);
+              ctx.quadraticCurveTo(curr[0], curr[1], p2x, p2y);
+            }
+            ctx.closePath();
+          }
+
+          // 外周の青い縁（五角形）
+          const outerPts = [[256, 14], [494, 178], [494, 496], [18, 496], [18, 178]];
+          traceRoundedPoly(outerPts, 20);
+          ctx.fillStyle = '#0054a6';
+          ctx.fill();
+
+          // 白い縁取り
+          const whitePts = [[256, 30], [478, 185], [478, 480], [34, 480], [34, 185]];
+          traceRoundedPoly(whitePts, 14);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+
+          // 内側の標識ブルー（反射シート風のわずかな縦グラデーション）
+          const innerPts = [[256, 48], [460, 194], [460, 462], [52, 462], [52, 194]];
+          traceRoundedPoly(innerPts, 10);
+          const bgGrad = ctx.createLinearGradient(0, 48, 0, 462);
+          bgGrad.addColorStop(0, '#005eb8');
+          bgGrad.addColorStop(0.55, '#0052a3');
+          bgGrad.addColorStop(1, '#00468c');
+          ctx.fillStyle = bgGrad;
+          ctx.fill();
+
+          // 遠近感のある5本の白い横断歩道（台形ゼブラ）
+          ctx.fillStyle = '#f8fafc';
+          const vpX = 256, vpY = 148;
+          const zTop = 374, zBot = 448;
+          const zRatio = (zTop - vpY) / (zBot - vpY);
+          const zW = 44, zGap = 34;
+          const zStart = 256 - (5 * zW + 4 * zGap) / 2;
+          for (let i = 0; i < 5; i++) {
+            const bx0 = zStart + i * (zW + zGap);
+            const bx1 = bx0 + zW;
+            const tx0 = vpX + (bx0 - vpX) * zRatio;
+            const tx1 = vpX + (bx1 - vpX) * zRatio;
+            ctx.beginPath();
+            ctx.moveTo(tx0, zTop);
+            ctx.lineTo(tx1, zTop);
+            ctx.lineTo(bx1, zBot);
+            ctx.lineTo(bx0, zBot);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // 公式407-A準拠：中折れ帽（フェドーラ帽）をかぶって歩く男性シルエット（左向き）
+          ctx.fillStyle = '#f8fafc';
+
+          // 中折れ帽（クラウン＋つば）
           ctx.beginPath();
-          ctx.moveTo(128, 12); ctx.lineTo(240, 88); ctx.lineTo(240, 276);
-          ctx.lineTo(16, 276); ctx.lineTo(16, 88); ctx.closePath();
-          ctx.fillStyle = '#1d4ed8'; ctx.fill();
-          ctx.lineWidth = 10; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          for (let i = 0; i < 4; i++) ctx.fillRect(42 + i * 48, 224, 28, 30);
-          ctx.beginPath(); ctx.arc(124, 96, 17, 0, Math.PI * 2); ctx.fill();
-          ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff';
+          ctx.moveTo(212, 122);
+          ctx.quadraticCurveTo(217, 94, 232, 95);
+          ctx.quadraticCurveTo(244, 101, 256, 95);
+          ctx.quadraticCurveTo(271, 95, 274, 120);
+          ctx.closePath();
+          ctx.fill();
+
           ctx.beginPath();
-          ctx.moveTo(124, 118); ctx.lineTo(118, 168);
-          ctx.moveTo(122, 130); ctx.lineTo(86, 152);
-          ctx.moveTo(122, 130); ctx.lineTo(160, 146);
-          ctx.moveTo(118, 168); ctx.lineTo(90, 214);
-          ctx.moveTo(118, 168); ctx.lineTo(154, 212);
-          ctx.stroke();
+          ctx.moveTo(186, 132);
+          ctx.quadraticCurveTo(216, 117, 252, 117);
+          ctx.quadraticCurveTo(278, 117, 292, 124);
+          ctx.quadraticCurveTo(286, 133, 266, 132);
+          ctx.quadraticCurveTo(226, 131, 190, 139);
+          ctx.closePath();
+          ctx.fill();
+
+          // 頭部・横顔・首
+          ctx.beginPath();
+          ctx.arc(243, 149, 21, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(234, 162);
+          ctx.lineTo(256, 162);
+          ctx.lineTo(260, 180);
+          ctx.lineTo(230, 180);
+          ctx.closePath();
+          ctx.fill();
+
+          // 胴体（上着・ジャケットの自然なシルエット）
+          ctx.beginPath();
+          ctx.moveTo(228, 174);
+          ctx.quadraticCurveTo(254, 172, 268, 182);
+          ctx.quadraticCurveTo(281, 198, 278, 232);
+          ctx.lineTo(276, 272);
+          ctx.lineTo(220, 272);
+          ctx.lineTo(216, 224);
+          ctx.quadraticCurveTo(214, 190, 228, 174);
+          ctx.closePath();
+          ctx.fill();
+
+          // 前の腕（左腕・肘を曲げて前に振る）
+          ctx.beginPath();
+          ctx.moveTo(226, 182);
+          ctx.lineTo(238, 196);
+          ctx.quadraticCurveTo(214, 224, 198, 235);
+          ctx.quadraticCurveTo(189, 239, 180, 231);
+          ctx.lineTo(154, 210);
+          ctx.quadraticCurveTo(152, 200, 163, 196);
+          ctx.lineTo(192, 214);
+          ctx.quadraticCurveTo(208, 198, 226, 182);
+          ctx.closePath();
+          ctx.fill();
+
+          // 後ろの腕（右腕・後方へ自然に振る）
+          ctx.beginPath();
+          ctx.moveTo(264, 184);
+          ctx.lineTo(278, 196);
+          ctx.quadraticCurveTo(298, 222, 312, 236);
+          ctx.lineTo(334, 250);
+          ctx.quadraticCurveTo(335, 261, 323, 263);
+          ctx.lineTo(296, 245);
+          ctx.quadraticCurveTo(278, 226, 258, 204);
+          ctx.closePath();
+          ctx.fill();
+
+          // 前の脚（左脚・大きく一歩前に踏み出し＋靴）
+          ctx.beginPath();
+          ctx.moveTo(222, 264);
+          ctx.lineTo(250, 266);
+          ctx.quadraticCurveTo(236, 302, 220, 324);
+          ctx.lineTo(194, 360);
+          ctx.lineTo(164, 364);
+          ctx.quadraticCurveTo(157, 362, 160, 354);
+          ctx.lineTo(178, 344);
+          ctx.lineTo(199, 310);
+          ctx.quadraticCurveTo(210, 288, 222, 264);
+          ctx.closePath();
+          ctx.fill();
+
+          // 後ろの脚（右脚・後方に蹴り出し＋靴）
+          ctx.beginPath();
+          ctx.moveTo(248, 264);
+          ctx.lineTo(274, 265);
+          ctx.quadraticCurveTo(286, 298, 298, 318);
+          ctx.lineTo(334, 348);
+          ctx.quadraticCurveTo(337, 357, 327, 363);
+          ctx.lineTo(306, 355);
+          ctx.lineTo(274, 324);
+          ctx.quadraticCurveTo(258, 296, 248, 264);
+          ctx.closePath();
+          ctx.fill();
         } else if (kind === 'road_closed_player') {
           c.width = 256; c.height = 330;
           ctx.beginPath(); ctx.arc(128, 124, 110, 0, Math.PI * 2);
@@ -836,8 +975,27 @@
         const ctx = c.getContext('2d');
         ctx.drawImage(src, 0, 0);
         ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = '#9ca3af';
+        const grad = ctx.createLinearGradient(0, 0, c.width, c.height);
+        grad.addColorStop(0, '#b5bcc6');
+        grad.addColorStop(0.5, '#9ca3af');
+        grad.addColorStop(1, '#858d99');
+        ctx.fillStyle = grad;
         ctx.fillRect(0, 0, c.width, c.height);
+        // 裏面のアルミ補強リブ（横桟2本）と中央のポール取付金具
+        ctx.globalCompositeOperation = 'source-atop';
+        const ribH = Math.max(8, Math.round(c.height * 0.045));
+        [0.34, 0.70].forEach(ry => {
+          const y = Math.round(c.height * ry);
+          ctx.fillStyle = '#6b7280';
+          ctx.fillRect(0, y, c.width, ribH);
+          ctx.fillStyle = '#d1d5db';
+          ctx.fillRect(0, y + 1, c.width, Math.max(2, Math.round(ribH * 0.28)));
+          // 中央取付バンド金具
+          const bw = Math.round(c.width * 0.14);
+          ctx.fillStyle = '#4b5563';
+          ctx.fillRect(Math.round(c.width / 2 - bw / 2), y - 2, bw, ribH + 4);
+        });
+        ctx.globalCompositeOperation = 'source-over';
         const tex = new THREE.CanvasTexture(c);
         tex.anisotropy = 4;
         return tex;
@@ -1080,12 +1238,12 @@
       // ==========================================
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(1300, 1300), new THREE.MeshLambertMaterial({ color: 0x5c7c48 }));
       ground.rotation.x = -Math.PI / 2;
-      ground.receiveShadow = true;
       scene.add(ground);
 
       const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
       const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af });
       const curbMat = new THREE.MeshLambertMaterial({ color: 0xd1d5db });
+      const gutterMat = new THREE.MeshLambertMaterial({ color: 0x7a828e });
       const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
       const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
       const poleMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
@@ -1131,8 +1289,8 @@
           im.setMatrixAt(i, matrices[i]);
         }
         im.instanceMatrix.needsUpdate = true;
-        im.castShadow = castShadow;
-        im.receiveShadow = receiveShadow;
+        im.castShadow = false;
+        im.receiveShadow = false;
         im.matrixAutoUpdate = false;
         im.updateMatrix();
         scene.add(im);
@@ -1157,7 +1315,6 @@
           const roadMesh = new THREE.Mesh(roadGeo, asphaltMat);
           roadMesh.rotation.x = -Math.PI / 2;
           roadMesh.position.set(isH ? center : r.coord, yRoad + (r.type === ROAD_TYPE.ARTERIAL ? 0.006 : r.type === ROAD_TYPE.COLLECTOR ? 0.003 : 0), isH ? r.coord : center);
-          roadMesh.receiveShadow = true;
           roadMesh.matrixAutoUpdate = false;
           roadMesh.updateMatrix();
           scene.add(roadMesh);
@@ -1205,8 +1362,9 @@
             const a = segs[i], b = segs[i + 1];
             if (b - a < 2) continue;
             const segLen = b - a, segMid = (a + b) / 2;
-            // 生活道路(local)は左右0.2mの車両非進入空間を視覚的にも区切るため白線を内側に寄せる
-            const edgeOff = r.type === ROAD_TYPE.LOCAL ? (r.width / 2 - 0.28) : (r.width / 2 - 0.35);
+            // 生活道路(local)は道路端0.2mを空け、中心から3.0mまでを車道とする（白線幅0.16mの外端を3.0mに合わせる）
+            const cwHalf = getCarriagewayHalfWidth(r);
+            const edgeOff = r.type === ROAD_TYPE.LOCAL ? (cwHalf - 0.08) : (r.width / 2 - 0.35);
             [-1, 1].forEach(side => {
               if (isH) addFlatRect(segMid, r.coord + side * edgeOff, segLen, 0.16, yMark, whiteLineMat);
               else addFlatRect(r.coord + side * edgeOff, segMid, 0.16, segLen, yMark, whiteLineMat);
@@ -1232,6 +1390,31 @@
                 else addFlatRect(r.coord, p + dl / 2, 0.16, dl, yMark, whiteLineMat);
               }
             }
+          }
+
+          // 生活道路(local)の道路端0.2m（中心から3.0m〜3.2m）を側溝帯として視覚化
+          if (r.type === ROAD_TYPE.LOCAL) {
+            const gutterCenterOff = getCarriagewayHalfWidth(r) + LOCAL_EDGE_MARGIN / 2; // 3.10m
+            const outerSide = r.coord < 0 ? -1 : 1;
+            [-1, 1].forEach(side => {
+              const gBreaks = [minPos];
+              crossList.forEach(cr => {
+                if (cr.coord < minPos || cr.coord > maxPos) return;
+                // 外周側は貫通道路(arterial/collector)のみ切り欠き、内周側は全交差道路で切り欠く
+                const isCornerCross = Math.abs(Math.abs(cr.coord) - PERIMETER) < 2;
+                if (side === outerSide && (isCornerCross || cr.type === ROAD_TYPE.ONEWAY)) return;
+                const halfC = getRoadTotalHalfWidth(cr);
+                gBreaks.push(cr.coord - halfC, cr.coord + halfC);
+              });
+              gBreaks.push(maxPos);
+              for (let i = 0; i < gBreaks.length; i += 2) {
+                const ga = gBreaks[i], gb = gBreaks[i + 1];
+                if (gb - ga < 0.5) continue;
+                const gLen = gb - ga, gMid = (ga + gb) / 2;
+                if (isH) addFlatRect(gMid, r.coord + side * gutterCenterOff, gLen, LOCAL_EDGE_MARGIN, yRoad + 0.008, gutterMat);
+                else addFlatRect(r.coord + side * gutterCenterOff, gMid, LOCAL_EDGE_MARGIN, gLen, yRoad + 0.008, gutterMat);
+              }
+            });
           }
         });
 
@@ -1403,11 +1586,11 @@
           drawCrosswalkStripes(cx, cz, cw.axis, r.width);
           const sideOff = r.width / 2 + (r.hasSidewalk ? 0.9 : 0.65);
           if (isH) {
-            placeSignPost(cx - 2.6, cz - sideOff, -Math.PI / 2, 'crosswalk_jp', 0.72, 0.82, 2.75);
-            placeSignPost(cx + 2.6, cz + sideOff, Math.PI / 2, 'crosswalk_jp', 0.72, 0.82, 2.75);
+            placeSignPost(cx - 2.6, cz - sideOff, -Math.PI / 2, 'crosswalk_jp', 0.78, 0.78, 2.85);
+            placeSignPost(cx + 2.6, cz + sideOff, Math.PI / 2, 'crosswalk_jp', 0.78, 0.78, 2.85);
           } else {
-            placeSignPost(cx + sideOff, cz - 2.6, Math.PI, 'crosswalk_jp', 0.72, 0.82, 2.75);
-            placeSignPost(cx - sideOff, cz + 2.6, 0, 'crosswalk_jp', 0.72, 0.82, 2.75);
+            placeSignPost(cx + sideOff, cz - 2.6, Math.PI, 'crosswalk_jp', 0.78, 0.78, 2.85);
+            placeSignPost(cx - sideOff, cz + 2.6, 0, 'crosswalk_jp', 0.78, 0.78, 2.85);
           }
           const laneOffsets = r.type === ROAD_TYPE.ARTERIAL ? [2.0, 6.0] : [2.5];
           [13.5, 21.5].forEach(d => {
@@ -1434,7 +1617,7 @@
         const stopTextMat = new THREE.MeshBasicMaterial({ map: roadStopTextTex, transparent: true, opacity: 0.92 });
         function placeStopApproach(ix, iz, axis, approachDir, road, crossRoad) {
           const stopDist = getRoadTotalHalfWidth(crossRoad) + 1.5;
-          const roadHalf = road.width / 2;
+          const roadHalf = getCarriagewayHalfWidth(road);
           const signSide = roadHalf + (road.hasSidewalk ? 0.85 : 0.65);
           if (axis === 'h') {
             if (approachDir === 1) {
@@ -1626,7 +1809,7 @@
           const g = new THREE.Group();
           g.position.set(x, 0, z); g.rotation.y = rotY;
           const body = new THREE.Mesh(new THREE.BoxGeometry(13, 4.2, 8.5), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
-          body.position.y = 2.1; body.castShadow = true;
+          body.position.y = 2.1;
           const b1 = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.42, 8.7), new THREE.MeshBasicMaterial({ color: 0x0284c7 })); b1.position.y = 3.85;
           const b2 = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.28, 8.7), new THREE.MeshBasicMaterial({ color: 0x16a34a })); b2.position.y = 3.5;
           const b3 = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.25, 8.7), new THREE.MeshBasicMaterial({ color: 0xf97316 })); b3.position.y = 3.22;
@@ -1761,7 +1944,12 @@
           const dist = 245 + rand() * 165;
           const bx = Math.cos(angle) * dist, bz = Math.sin(angle) * dist;
           if (Math.abs(bx) < 16 || Math.abs(bz) < 16 || Math.abs(Math.abs(bx) - 110) < 13 || Math.abs(Math.abs(bz) - 110) < 13) continue;
-          createApartmentBuilding(bx, bz, 14 + rand() * 10, 12 + rand() * 8, 16 + rand() * 18);
+          const bw = 14 + rand() * 10, bd = 12 + rand() * 8, bh = 16 + rand() * 18;
+          // 外周道路(±182m)・外周住宅・四隅マンション(±204m)および延長道路との干渉を回避
+          if (Math.abs(bx) - bw / 2 < PERIMETER + 34 && Math.abs(bz) - bd / 2 < PERIMETER + 34) continue;
+          if (Math.abs(bx) - bw / 2 < 12 || Math.abs(bz) - bd / 2 < 12) continue;
+          if (Math.abs(Math.abs(bx) - 110) - bw / 2 < 7 || Math.abs(Math.abs(bz) - 110) - bd / 2 < 9) continue;
+          createApartmentBuilding(bx, bz, bw, bd, bh);
         }
         const mountainMat = new THREE.MeshLambertMaterial({ color: 0x4b6b57 });
         for (let i = 0; i < 24; i++) {
@@ -1822,11 +2010,12 @@
         { kind: 'scooter', w: 0.72, l: 1.75, h: 1.45, wheelbase: 1.22, maxSpeed: 8.3,  colors: [0xf8fafc, 0xdc2626, 0x38bdf8, 0x1e293b, 0xfacc15] }
       ];
 
+      const sharedVehicleGlassMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
       function createVehicleMesh(spec, forcedColor = null) {
         const group = new THREE.Group();
         const bodyColor = forcedColor !== null ? forcedColor : spec.colors[Math.floor(rand() * spec.colors.length)];
         const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor });
-        const glassMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
         const darkMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
         const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
         npcHeadlightMats.push(hlMat);
@@ -1835,34 +2024,87 @@
         const rightBlinkerMat = new THREE.MeshBasicMaterial({ color: 0x523200 });
 
         if (spec.kind === 'scooter') {
-          const stepBoard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.72), darkMat); stepBoard.position.set(0, 0.30, 0.05);
-          const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.68, 0.22), bodyMat); frontShield.position.set(0, 0.64, 0.50); frontShield.rotation.x = -0.18;
-          const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.78), bodyMat); rearBody.position.set(0, 0.52, -0.34);
-          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.62), new THREE.MeshLambertMaterial({ color: 0x111827 })); seat.position.set(0, 0.74, -0.26);
-          const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.14), bodyMat); handleBar.position.set(0, 0.98, 0.42);
-          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.24), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 })); torso.position.set(0, 1.04, -0.14);
-          const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshLambertMaterial({ color: 0xf8fafc })); helmet.position.set(0, 1.40, -0.08);
-          group.add(stepBoard, frontShield, rearBody, seat, handleBar, torso, helmet);
+          // 原付スクーター車体（前方 = +Z ローカル）
+          const stepBoard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.72), darkMat);
+          stepBoard.position.set(0, 0.30, 0.05);
+          group.add(stepBoard);
+
+          // フロントレッグシールド＆フロントカバー
+          const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.68, 0.22), bodyMat);
+          frontShield.position.set(0, 0.64, 0.50);
+          frontShield.rotation.x = -0.18;
+          group.add(frontShield);
+
+          // リアボディカバー＆シート
+          const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.78), bodyMat);
+          rearBody.position.set(0, 0.52, -0.34);
+          group.add(rearBody);
+
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.62), new THREE.MeshLambertMaterial({ color: 0x111827 }));
+          seat.position.set(0, 0.74, -0.26);
+          group.add(seat);
+
+          // ハンドルバー＆ヘッドカバー
+          const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.14), bodyMat);
+          handleBar.position.set(0, 0.98, 0.42);
+          group.add(handleBar);
+
+          // マフラー（右側 = -X）
+          const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.52, 8), darkMat);
+          muffler.rotation.x = Math.PI / 2 - 0.12;
+          muffler.position.set(-0.20, 0.30, -0.45);
+          group.add(muffler);
+
+          // ライダー（ジャケット・ズボン・腕・ヘルメット）
+          const jacketColors = [0x1e293b, 0x334155, 0x1d4ed8, 0x15803d, 0x991b1b, 0x78350f];
+          const jacketMat = new THREE.MeshLambertMaterial({ color: jacketColors[Math.floor(rand() * jacketColors.length)] });
+          const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+          const helmetColors = [0xf8fafc, 0x0f172a, 0x94a3b8, 0xef4444];
+          const helmetMat = new THREE.MeshLambertMaterial({ color: helmetColors[Math.floor(rand() * helmetColors.length)] });
+
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.24), jacketMat);
+          torso.position.set(0, 1.04, -0.14);
+          torso.rotation.x = 0.15;
+          group.add(torso);
+
+          // 両足・両腕
+          [-1, 1].forEach(s => {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.42, 0.18), pantsMat);
+            leg.position.set(s * 0.14, 0.58, 0.08);
+            leg.rotation.x = -0.35;
+            group.add(leg);
+
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.44), jacketMat);
+            arm.position.set(s * 0.22, 1.06, 0.14);
+            arm.rotation.x = 0.25;
+            group.add(arm);
+          });
+
+          // ヘルメット＆バイザー
+          const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), helmetMat);
+          helmet.position.set(0, 1.40, -0.08);
+          group.add(helmet);
+
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.12), sharedVehicleGlassMat);
+          visor.position.set(0, 1.40, 0.04);
+          group.add(visor);
         } else if (spec.kind === 'truck') {
           // 大型トラック：キャビン・フロントガラス・左右ドアガラス・荷台・サイドバンパー
-          const windGlassMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, specular: 0x94a3b8, shininess: 85 });
           const cab = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.94, 1.95, 1.8), bodyMat);
           cab.position.set(0, 1.38, spec.l / 2 - 0.95);
-          cab.castShadow = true;
           group.add(cab);
 
-          const frontWind = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.86, 0.72, 0.1), windGlassMat);
+          const frontWind = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.86, 0.72, 0.1), sharedVehicleGlassMat);
           frontWind.position.set(0, 1.82, spec.l / 2 - 0.03);
           group.add(frontWind);
 
           // キャブ左右のドアガラス
-          const sideWin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.94 + 0.04, 0.68, 1.05), windGlassMat);
+          const sideWin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.94 + 0.04, 0.68, 1.05), sharedVehicleGlassMat);
           sideWin.position.set(0, 1.80, spec.l / 2 - 0.90);
           group.add(sideWin);
 
           const box = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 2.25, spec.l - 2.05), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
           box.position.set(0, 1.72, -0.95);
-          box.castShadow = true;
           group.add(box);
 
           [-1, 1].forEach(s => {
@@ -1872,24 +2114,21 @@
           });
         } else if (spec.kind === 'dump') {
           // ダンプカー：キャビン・フロントガラス・左右ドアガラス・荷台・土砂・プロテクター
-          const windGlassMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, specular: 0x94a3b8, shininess: 85 });
           const cab = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.92, 1.9, 1.75), bodyMat);
           cab.position.set(0, 1.35, spec.l / 2 - 0.9);
-          cab.castShadow = true;
           group.add(cab);
 
-          const frontWind = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.84, 0.7, 0.1), windGlassMat);
+          const frontWind = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.84, 0.7, 0.1), sharedVehicleGlassMat);
           frontWind.position.set(0, 1.78, spec.l / 2 - 0.01);
           group.add(frontWind);
 
           // キャブ左右のドアガラス
-          const sideWin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.92 + 0.04, 0.66, 1.0), windGlassMat);
+          const sideWin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.92 + 0.04, 0.66, 1.0), sharedVehicleGlassMat);
           sideWin.position.set(0, 1.76, spec.l / 2 - 0.86);
           group.add(sideWin);
 
           const bed = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.96, 1.15, spec.l - 2.1), new THREE.MeshLambertMaterial({ color: 0x475569 }));
           bed.position.set(0, 1.28, -0.95);
-          bed.castShadow = true;
           const dirt = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.82, 0.55, spec.l - 2.6), new THREE.MeshLambertMaterial({ color: 0x92400e }));
           dirt.position.set(0, 1.95, -0.95);
           const prot = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.94, 0.95, 0.18), new THREE.MeshLambertMaterial({ color: 0x334155 }));
@@ -1900,7 +2139,6 @@
           const lowerH = spec.kind === 'van' ? 0.82 : 0.68;
           const lower = new THREE.Mesh(new THREE.BoxGeometry(spec.w, lowerH, spec.l), bodyMat);
           lower.position.set(0, 0.34 + lowerH / 2, 0);
-          lower.castShadow = true;
           group.add(lower);
 
           const cabL = spec.kind === 'van' ? spec.l * 0.72 : spec.kind === 'kei' ? spec.l * 0.64 : spec.l * 0.52;
@@ -1910,30 +2148,23 @@
           const cabY = 0.34 + lowerH + cabH / 2;
           const cab = new THREE.Mesh(new THREE.BoxGeometry(cabW, cabH, cabL), bodyMat);
           cab.position.set(0, cabY, cabZ);
-          cab.castShadow = true;
           group.add(cab);
 
-          const windGlassMat = new THREE.MeshPhongMaterial({
-            color: 0x1e293b,
-            specular: 0x94a3b8,
-            shininess: 85
-          });
-
           // サイドウィンドウ
-          const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.04, cabH * 0.68, cabL * 0.82), windGlassMat);
+          const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.04, cabH * 0.68, cabL * 0.82), sharedVehicleGlassMat);
           sideGlass.position.set(0, cabY + cabH * 0.02, cabZ);
           group.add(sideGlass);
 
           // フロントガラス（+Z側・傾斜付き）
           const frontTilt = spec.kind === 'sedan' ? 0.24 : 0.14;
-          const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW * 0.88, cabH * 0.74, 0.06), windGlassMat);
+          const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW * 0.88, cabH * 0.74, 0.06), sharedVehicleGlassMat);
           frontGlass.position.set(0, cabY + cabH * 0.02, cabZ + cabL / 2 + 0.03);
           frontGlass.rotation.x = -frontTilt;
           group.add(frontGlass);
 
           // リアガラス（-Z側・傾斜付き）
           const rearTilt = spec.kind === 'sedan' ? 0.22 : 0.10;
-          const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW * 0.86, cabH * 0.70, 0.06), windGlassMat);
+          const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(cabW * 0.86, cabH * 0.70, 0.06), sharedVehicleGlassMat);
           rearGlass.position.set(0, cabY + cabH * 0.03, cabZ - cabL / 2 - 0.03);
           rearGlass.rotation.x = rearTilt;
           group.add(rearGlass);
@@ -1943,17 +2174,41 @@
         const wheelR = isScooter ? 0.24 : (spec.kind === 'truck' || spec.kind === 'dump') ? 0.44 : 0.33;
         const wheelW = isScooter ? 0.12 : (spec.kind === 'truck' || spec.kind === 'dump') ? 0.28 : 0.22;
         const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 12);
+        const capGeo = isScooter ? new THREE.CylinderGeometry(wheelR * 0.56, wheelR * 0.56, wheelW + 0.02, 10) : null;
         const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        const capMat = isScooter ? new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }) : null;
         const wzF = spec.wheelbase / 2, wzR = -spec.wheelbase / 2;
         const wheelCoords = isScooter ? [[0, wzF], [0, wzR]] : [[spec.w / 2 - 0.04, wzF], [-(spec.w / 2 - 0.04), wzF], [spec.w / 2 - 0.04, wzR], [-(spec.w / 2 - 0.04), wzR]];
         wheelCoords.forEach(([x, z]) => {
           const tire = new THREE.Mesh(tireGeo, tireMat);
           tire.rotation.z = Math.PI / 2; tire.position.set(x, wheelR, z);
           group.add(tire);
+          if (isScooter) {
+            const cap = new THREE.Mesh(capGeo, capMat);
+            cap.rotation.z = Math.PI / 2; cap.position.set(x, wheelR, z);
+            group.add(cap);
+          }
         });
 
-        const lightY = (spec.kind === 'truck' || spec.kind === 'dump') ? 0.85 : 0.65;
-        if (!isScooter) {
+        if (isScooter) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.08), hlMat);
+          hl.position.set(0, 0.96, 0.52);
+          group.add(hl);
+
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.08), tlMat);
+          tl.position.set(0, 0.60, -0.75);
+          group.add(tl);
+
+          [-1, 1].forEach(s => {
+            const bMat = s > 0 ? leftBlinkerMat : rightBlinkerMat;
+            const bf = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.08), bMat);
+            bf.position.set(s * 0.22, 0.94, 0.50);
+            const br = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.08), bMat);
+            br.position.set(s * 0.18, 0.60, -0.74);
+            group.add(bf, br);
+          });
+        } else {
+          const lightY = (spec.kind === 'truck' || spec.kind === 'dump') ? 0.85 : 0.65;
           [-1, 1].forEach(s => {
             const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), hlMat); hl.position.set(s * (spec.w * 0.32), lightY, spec.l / 2 + 0.02);
             const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), tlMat); tl.position.set(s * (spec.w * 0.32), lightY, -spec.l / 2 - 0.02);
@@ -3447,7 +3702,6 @@
               new THREE.MeshLambertMaterial({ map: soccerBallTex })
             );
             bMesh.position.set(ballQuest.x, 0.28, ballQuest.z);
-            bMesh.castShadow = true;
             scene.add(bMesh);
             ballQuest.mesh = bMesh;
           }
@@ -3726,14 +3980,15 @@
       function isPointWalkable(x, z, mode) {
         if (Math.abs(x) > HALF_WORLD - 3 || Math.abs(z) > HALF_WORLD - 3) return false;
         for (const r of allRoads) {
-          // 生活道路(local)は全幅6.4mのうち左右0.2mを車が通らない空間として扱う
-          const halfW = mode === 'car'
-            ? (r.type === ROAD_TYPE.LOCAL ? (r.width / 2 - 0.2) : (r.width / 2))
-            : getRoadTotalHalfWidth(r);
+          // 生活道路(local)は道路端0.2mを空け、道路中心から3.0mまでを車道とする
+          const halfW = mode === 'car' ? getCarriagewayHalfWidth(r) : getRoadTotalHalfWidth(r);
+          const endMargin = (mode === 'car' && r.type === ROAD_TYPE.LOCAL) ? LOCAL_EDGE_MARGIN : 0;
+          const minC = r.min + endMargin;
+          const maxC = r.max - endMargin;
           if (r.axis === 'h') {
-            if (x >= r.min && x <= r.max && Math.abs(z - r.coord) <= halfW) return true;
+            if (x >= minC && x <= maxC && Math.abs(z - r.coord) <= halfW) return true;
           } else {
-            if (z >= r.min && z <= r.max && Math.abs(x - r.coord) <= halfW) return true;
+            if (z >= minC && z <= maxC && Math.abs(x - r.coord) <= halfW) return true;
           }
         }
         return false;
@@ -3750,7 +4005,17 @@
       }
 
       function isOnSidewalkOnly(x, z) {
-        return !isPointWalkable(x, z, 'car') && isPointWalkable(x, z, 'walk');
+        if (isPointWalkable(x, z, 'car')) return false;
+        for (const r of allRoads) {
+          if (!r.hasSidewalk) continue;
+          const totalHalf = getRoadTotalHalfWidth(r);
+          if (r.axis === 'h') {
+            if (x >= r.min && x <= r.max && Math.abs(z - r.coord) <= totalHalf) return true;
+          } else {
+            if (z >= r.min && z <= r.max && Math.abs(x - r.coord) <= totalHalf) return true;
+          }
+        }
+        return false;
       }
 
       function getCollidingThreat(px, pz, pRadius) {
@@ -4236,7 +4501,7 @@
       }
 
       // ==========================================
-      // 15. ミニマップ描画（道路背景キャッシュ＋20fps更新で軽量化）
+      // 15. ミニマップ描画（道路背景キャッシュ＋10fps更新で軽量化）
       // ==========================================
       const miniCanvas = document.getElementById('minimapCanvas');
       const miniCtx = miniCanvas.getContext('2d');
@@ -4455,16 +4720,79 @@
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
         renderer.setSize(window.innerWidth, window.innerHeight);
+        if (gameState.screen === 'option' || gameState.screen === 'clear') {
+          renderer.render(scene, camera);
+        }
       });
 
       // ==========================================
-      // 17. メインループ＆起動
+      // 17. メインループ＆起動（FPS制御・アイドル/バックグラウンド停止）
       // ==========================================
+      let rafId = null;
+      let isLoopRunning = false;
       let lastTime = 0;
+      let lastRenderTime = 0;
+
+      function getTargetFps() {
+        if (gameState.screen === 'option' || gameState.screen === 'clear') return 0;
+        if (gameState.screen === 'title') return 15;
+        return 30; // プレイ中・リプレイ中
+      }
+
+      function stopRenderLoop() {
+        isLoopRunning = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        Object.keys(keys).forEach(k => { keys[k] = false; });
+        isDragging = false;
+        activeDragPointerId = null;
+      }
+
+      function startRenderLoop() {
+        if (!hasInitialized || isLoopRunning || document.hidden) return;
+        isLoopRunning = true;
+        lastTime = performance.now();
+        lastRenderTime = 0;
+        rafId = requestAnimationFrame(animate);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stopRenderLoop();
+        } else {
+          startRenderLoop();
+        }
+      });
+      window.addEventListener('pagehide', stopRenderLoop);
+      window.addEventListener('pageshow', () => {
+        if (!document.hidden) startRenderLoop();
+      });
+
       function animate(now) {
-        requestAnimationFrame(animate);
-        const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+        if (!isLoopRunning) return;
+        rafId = requestAnimationFrame(animate);
+
+        // オプション画面・クリア画面中は3D再描画をスキップ
+        const targetFps = getTargetFps();
+        if (targetFps <= 0) {
+          lastTime = now;
+          lastRenderTime = 0;
+          return;
+        }
+
+        // フレームレート上限制御（プレイ・リプレイ: 30fps / タイトル背景: 15fps）
+        const minInterval = 1000 / targetFps;
+        if (lastRenderTime > 0 && (now - lastRenderTime) < minInterval - 1.0) {
+          return;
+        }
+        lastRenderTime = now;
+
+        const maxDt = targetFps <= 15 ? 0.08 : 0.05;
+        const dt = Math.min(maxDt, (now - lastTime) / 1000 || (1 / targetFps));
         lastTime = now;
 
         if (courseState.goalGroup) {
@@ -4480,7 +4808,7 @@
           mat.opacity = 0.18 + wave * 0.54;
         });
 
-        if (gameState.screen === 'title' || gameState.screen === 'option') {
+        if (gameState.screen === 'title') {
           updateSignalsAndNPCs(dt);
           gameState.titleOrbitAngle += dt * 0.08;
           camera.position.set(Math.cos(gameState.titleOrbitAngle) * 145, 72, Math.sin(gameState.titleOrbitAngle) * 145);
@@ -4493,7 +4821,7 @@
           updateModeEvents(dt);
           recordReplayFrame(dt);
           minimapDrawAccum += dt;
-          if (minimapDrawAccum >= 0.05) {
+          if (minimapDrawAccum >= 0.1) {
             minimapDrawAccum = 0;
             drawMinimap();
           }
@@ -4516,8 +4844,7 @@
           initNPCCars();
           initPlayerReplayMeshes();
           setTimeOfDay('day');
-          lastTime = performance.now();
-          requestAnimationFrame(animate);
+          startRenderLoop();
         } catch (err) {
           console.error('初期化エラー:', err);
         }
