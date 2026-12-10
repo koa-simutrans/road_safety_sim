@@ -497,7 +497,7 @@
       const ROAD_TYPE = {
         ARTERIAL: 'arterial',   // 4車線幹線道路 (幅16m + 歩道)
         COLLECTOR: 'collector', // 2車線道路 (幅10m / 東西は歩道あり・南北は歩道なし)
-        LOCAL: 'local',         // 生活道路 中央線なし (全幅6.4m / 道路端0.2m空き・中心から3.0mまで車道)
+        LOCAL: 'local',         // 生活道路 中央線なし (幅7.0m)
         ONEWAY: 'oneway'        // 一方通行の生活道路 (幅5.5m)
       };
 
@@ -604,23 +604,23 @@
       // 2. 道路ネットワーク定義
       // ==========================================
       const hRoads = [
-        { id: 'h0', axis: 'h', coord: -182, width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'h0', axis: 'h', coord: -182, width: 7.0,  type: ROAD_TYPE.LOCAL,     min: -185.5, max: 185.5, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
         { id: 'h1', axis: 'h', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
         { id: 'h2', axis: 'h', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: 1 },
         { id: 'h3', axis: 'h', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
         { id: 'h4', axis: 'h', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: -1 },
         { id: 'h5', axis: 'h', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.2, dir: 0 },
-        { id: 'h6', axis: 'h', coord: 182,  width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
+        { id: 'h6', axis: 'h', coord: 182,  width: 7.0,  type: ROAD_TYPE.LOCAL,     min: -185.5, max: 185.5, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
       ];
 
       const vRoads = [
-        { id: 'v0', axis: 'v', coord: -182, width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
+        { id: 'v0', axis: 'v', coord: -182, width: 7.0,  type: ROAD_TYPE.LOCAL,     min: -185.5, max: 185.5, hasSidewalk: false, sidewalkW: 0,   dir: 0 },
         { id: 'v1', axis: 'v', coord: -110, width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: false, sidewalkW: 0,   dir: 0 },
         { id: 'v2', axis: 'v', coord: -55,  width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: 1 },
         { id: 'v3', axis: 'v', coord: 0,    width: 16.0, type: ROAD_TYPE.ARTERIAL,  min: -210,   max: 210,   hasSidewalk: true,  sidewalkW: 2.6, dir: 0 },
         { id: 'v4', axis: 'v', coord: 55,   width: 5.5,  type: ROAD_TYPE.ONEWAY,    min: -182,   max: 182,   hasSidewalk: false, sidewalkW: 0,   dir: -1 },
         { id: 'v5', axis: 'v', coord: 110,  width: 10.0, type: ROAD_TYPE.COLLECTOR, min: -210,   max: 210,   hasSidewalk: false, sidewalkW: 0,   dir: 0 },
-        { id: 'v6', axis: 'v', coord: 182,  width: 6.4,  type: ROAD_TYPE.LOCAL,     min: -185.2, max: 185.2, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
+        { id: 'v6', axis: 'v', coord: 182,  width: 7.0,  type: ROAD_TYPE.LOCAL,     min: -185.5, max: 185.5, hasSidewalk: false, sidewalkW: 0,   dir: 0 }
       ];
 
       const allRoads = [...hRoads, ...vRoads];
@@ -631,15 +631,8 @@
         { axis: 'v', road: vRoads[1], pos: 147 }
       ];
 
-      const LOCAL_EDGE_MARGIN = 0.2;
-
       function getRoadTotalHalfWidth(r) {
         return r.width / 2 + (r.hasSidewalk ? r.sidewalkW : 0);
-      }
-
-      // 車道半幅（生活道路 local は道路端0.2mを空けて道路中心から3.0mまでを車道とする）
-      function getCarriagewayHalfWidth(r) {
-        return r.type === ROAD_TYPE.LOCAL ? Math.min(3.0, Math.max(0, r.width / 2 - LOCAL_EDGE_MARGIN)) : (r.width / 2);
       }
 
       // 街並み生成用の決定論的擬似乱数
@@ -1243,7 +1236,6 @@
       const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
       const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af });
       const curbMat = new THREE.MeshLambertMaterial({ color: 0xd1d5db });
-      const gutterMat = new THREE.MeshLambertMaterial({ color: 0x7a828e });
       const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
       const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
       const poleMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
@@ -1362,9 +1354,7 @@
             const a = segs[i], b = segs[i + 1];
             if (b - a < 2) continue;
             const segLen = b - a, segMid = (a + b) / 2;
-            // 生活道路(local)は道路端0.2mを空け、中心から3.0mまでを車道とする（白線幅0.16mの外端を3.0mに合わせる）
-            const cwHalf = getCarriagewayHalfWidth(r);
-            const edgeOff = r.type === ROAD_TYPE.LOCAL ? (cwHalf - 0.08) : (r.width / 2 - 0.35);
+            const edgeOff = r.width / 2 - 0.35;
             [-1, 1].forEach(side => {
               if (isH) addFlatRect(segMid, r.coord + side * edgeOff, segLen, 0.16, yMark, whiteLineMat);
               else addFlatRect(r.coord + side * edgeOff, segMid, 0.16, segLen, yMark, whiteLineMat);
@@ -1390,31 +1380,6 @@
                 else addFlatRect(r.coord, p + dl / 2, 0.16, dl, yMark, whiteLineMat);
               }
             }
-          }
-
-          // 生活道路(local)の道路端0.2m（中心から3.0m〜3.2m）を側溝帯として視覚化
-          if (r.type === ROAD_TYPE.LOCAL) {
-            const gutterCenterOff = getCarriagewayHalfWidth(r) + LOCAL_EDGE_MARGIN / 2; // 3.10m
-            const outerSide = r.coord < 0 ? -1 : 1;
-            [-1, 1].forEach(side => {
-              const gBreaks = [minPos];
-              crossList.forEach(cr => {
-                if (cr.coord < minPos || cr.coord > maxPos) return;
-                // 外周側は貫通道路(arterial/collector)のみ切り欠き、内周側は全交差道路で切り欠く
-                const isCornerCross = Math.abs(Math.abs(cr.coord) - PERIMETER) < 2;
-                if (side === outerSide && (isCornerCross || cr.type === ROAD_TYPE.ONEWAY)) return;
-                const halfC = getRoadTotalHalfWidth(cr);
-                gBreaks.push(cr.coord - halfC, cr.coord + halfC);
-              });
-              gBreaks.push(maxPos);
-              for (let i = 0; i < gBreaks.length; i += 2) {
-                const ga = gBreaks[i], gb = gBreaks[i + 1];
-                if (gb - ga < 0.5) continue;
-                const gLen = gb - ga, gMid = (ga + gb) / 2;
-                if (isH) addFlatRect(gMid, r.coord + side * gutterCenterOff, gLen, LOCAL_EDGE_MARGIN, yRoad + 0.008, gutterMat);
-                else addFlatRect(r.coord + side * gutterCenterOff, gMid, LOCAL_EDGE_MARGIN, gLen, yRoad + 0.008, gutterMat);
-              }
-            });
           }
         });
 
@@ -1617,7 +1582,7 @@
         const stopTextMat = new THREE.MeshBasicMaterial({ map: roadStopTextTex, transparent: true, opacity: 0.92 });
         function placeStopApproach(ix, iz, axis, approachDir, road, crossRoad) {
           const stopDist = getRoadTotalHalfWidth(crossRoad) + 1.5;
-          const roadHalf = getCarriagewayHalfWidth(road);
+          const roadHalf = road.width / 2;
           const signSide = roadHalf + (road.hasSidewalk ? 0.85 : 0.65);
           if (axis === 'h') {
             if (approachDir === 1) {
@@ -2224,7 +2189,7 @@
       function getLaneCoord(road, dir, laneIdx = 0) {
         let offset = road.type === ROAD_TYPE.ARTERIAL ? (laneIdx === 0 ? 6.0 : 2.0) :
                      road.type === ROAD_TYPE.COLLECTOR ? 2.5 :
-                     road.type === ROAD_TYPE.LOCAL ? 1.1 : 0;
+                     road.type === ROAD_TYPE.LOCAL ? 1.35 : 0;
         if (road.axis === 'h') return road.coord + (dir === 1 ? -offset : offset);
         return road.coord + (dir === 1 ? offset : -offset);
       }
@@ -2311,27 +2276,21 @@
         return Math.hypot(qx, qz);
       }
 
-      // 通常AI車両がプレイヤー接近により停止すべきか判定（前面0.5m未満、側面・背面0.1m未満）
+      // 通常AI車両がプレイヤー接近により停止すべきか判定（前面側のみ：前面0.5m未満、横方向0.1m未満）
       function isPlayerInNPCStopZone(car, px, pz, pRadius) {
         const dx = px - car.x;
         const dz = pz - car.z;
         const sinY = Math.sin(car.yaw);
         const cosY = Math.cos(car.yaw);
         const localZ = dx * sinY + dz * cosY;
+        if (localZ < car.halfL) return false;
+
         const localX = dx * cosY - dz * sinY;
         const qx = Math.max(0, Math.abs(localX) - car.halfW);
-
-        if (localZ >= car.halfL) {
-          // AI車両の前面側：前面は0.5m未満、横方向は0.1m未満で停止
-          const qz = localZ - car.halfL;
-          const rx = 0.1 + pRadius;
-          const rz = 0.5 + pRadius;
-          return (qx * qx) / (rx * rx) + (qz * qz) / (rz * rz) < 1.0;
-        } else {
-          // 側面・背面側：0.1m未満で停止
-          const qz = Math.max(0, -localZ - car.halfL);
-          return Math.hypot(qx, qz) < 0.1 + pRadius;
-        }
+        const qz = localZ - car.halfL;
+        const rx = 0.1 + pRadius;
+        const rz = 0.5 + pRadius;
+        return (qx * qx) / (rx * rx) + (qz * qz) / (rz * rz) < 1.0;
       }
 
       function chooseTurnPlan(car, crossRoad) {
@@ -3980,15 +3939,11 @@
       function isPointWalkable(x, z, mode) {
         if (Math.abs(x) > HALF_WORLD - 3 || Math.abs(z) > HALF_WORLD - 3) return false;
         for (const r of allRoads) {
-          // 生活道路(local)は道路端0.2mを空け、道路中心から3.0mまでを車道とする
-          const halfW = mode === 'car' ? getCarriagewayHalfWidth(r) : getRoadTotalHalfWidth(r);
-          const endMargin = (mode === 'car' && r.type === ROAD_TYPE.LOCAL) ? LOCAL_EDGE_MARGIN : 0;
-          const minC = r.min + endMargin;
-          const maxC = r.max - endMargin;
+          const halfW = mode === 'car' ? (r.width / 2) : getRoadTotalHalfWidth(r);
           if (r.axis === 'h') {
-            if (x >= minC && x <= maxC && Math.abs(z - r.coord) <= halfW) return true;
+            if (x >= r.min && x <= r.max && Math.abs(z - r.coord) <= halfW) return true;
           } else {
-            if (z >= minC && z <= maxC && Math.abs(x - r.coord) <= halfW) return true;
+            if (z >= r.min && z <= r.max && Math.abs(x - r.coord) <= halfW) return true;
           }
         }
         return false;
@@ -4067,10 +4022,19 @@
         playerReplayMeshes.car = carG;
 
         const bikeG = new THREE.Group();
+        const bWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12);
+        const bWheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        [0.58, -0.58].forEach(wz => {
+          const w = new THREE.Mesh(bWheelGeo, bWheelMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(0, 0.32, wz);
+          bikeG.add(w);
+        });
         const bFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 1.15), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 })); bFrame.position.set(0, 0.62, 0);
+        const bHandle = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.08), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })); bHandle.position.set(0, 0.98, 0.48);
         const bTorso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.24), new THREE.MeshLambertMaterial({ color: 0x2563eb })); bTorso.position.set(0, 1.15, -0.05);
         const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshLambertMaterial({ color: 0xfde68a })); bHead.position.set(0, 1.54, 0);
-        bikeG.add(bFrame, bTorso, bHead); bikeG.visible = false; scene.add(bikeG);
+        bikeG.add(bFrame, bHandle, bTorso, bHead); bikeG.visible = false; scene.add(bikeG);
         playerReplayMeshes.bicycle = bikeG;
 
         const walkG = new THREE.Group();
@@ -4447,8 +4411,8 @@
 
         if (!hitThreat) hitThreat = getCollidingThreat(player.x, player.z, m.radius);
         if (hitThreat && hitCooldown <= 0) {
-          const isCrash = (player.mode === 'car' || player.mode === 'bicycle') ||
-                          (player.mode === 'walk' && (hitThreat.speed === undefined || hitThreat.speed > 0.3));
+          const isCrash = (player.mode === 'car') ||
+                          ((player.mode === 'bicycle' || player.mode === 'walk') && (hitThreat.speed === undefined || hitThreat.speed > 0.3));
           if (isCrash) {
             startCrashReplay(hitThreat);
             return;
