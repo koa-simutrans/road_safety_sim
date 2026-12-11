@@ -2594,7 +2594,7 @@
           if (branchCount === 3) stopAxis = (!hasEast || !hasWest) ? 'h' : 'v';
           else stopAxis = (LANE_PRIORITY[hr.type] < LANE_PRIORITY[vr.type]) ? 'h' : 'v';
         }
-        return { hr, vr, ix, iz, branchCount, hasSignal, stopAxis };
+        return { hr, vr, ix, iz, branchCount, hasSignal, stopAxis, hasEast, hasWest, hasSouth, hasNorth };
       }
 
       // 格子エッジ上の信号なし横断歩道を検索
@@ -2685,10 +2685,26 @@
             // ただしT字路の行き止まりでない方の道路（貫通側）を移動中は発生させない
             const isTNonDeadEnd = (ip.branchCount === 3 && eIn.axis !== ip.stopAxis);
             if (!isTNonDeadEnd) {
+              // 実際の3D一時停止標識配置（buildOnewayAndStopSigns）に合わせて分類
+              // 'player_side': プレイヤー側手前に一時停止標識あり
+              // 'opposite_oneway': 一方通行逆走中かつ交差点の対岸に一時停止標識あり
+              // 'none': プレイヤー側に一時停止標識なし（対岸一方通行一時停止でもない）
+              let stopSignKind = 'none';
+              if (ip.stopAxis === eIn.axis) {
+                if (eIn.road.dir === 0 || eIn.road.dir === eIn.moveDir) {
+                  stopSignKind = 'player_side';
+                } else {
+                  const hasOppBranch = eIn.axis === 'h'
+                    ? (eIn.moveDir === -1 ? ip.hasWest : ip.hasEast)
+                    : (eIn.moveDir === -1 ? ip.hasNorth : ip.hasSouth);
+                  if (hasOppBranch) stopSignKind = 'opposite_oneway';
+                }
+              }
               blindCrossSpots.push({
                 edgeIdx: i, node, ix: ip.ix, iz: ip.iz,
                 moveAxis: eIn.axis, moveDir: eIn.moveDir,
                 playerRoad: eIn.road, crossRoad,
+                stopSignKind,
                 isStraightThrough: eIn.axis === eOut.axis
               });
             }
@@ -2701,6 +2717,9 @@
         // モードごとの必須通過条件チェック
         const hasCw = edges.some(e => e.cw !== null);
         const hasOnewayRev = edges.some(e => e.isOnewayReverse);
+        const hasBlindNone = blindCrossSpots.some(s => s.stopSignKind === 'none');
+        const hasBlindPlayerStop = blindCrossSpots.some(s => s.stopSignKind === 'player_side');
+        const hasBlindOnewayOppStop = blindCrossSpots.some(s => s.stopSignKind === 'opposite_oneway');
 
         if (modeKey === 'beginner') {
           if (!edges[0].road.hasSidewalk) return null;
@@ -2710,6 +2729,7 @@
         } else if (modeKey === 'intermediate') {
           if (!edges[0].road.hasSidewalk) return null;
           if (!hasOnewayRev || !hasUnsigStop || !hasUnsigPriority || !hasSignal) return null;
+          if (!hasBlindNone || !hasBlindPlayerStop || !hasBlindOnewayOppStop) return null;
           // 自転車は歩道あり2車線道路で横断歩道のない途中横断を行う
           const crossCandidates = edges.filter(e =>
             e.road.type === ROAD_TYPE.COLLECTOR && e.road.hasSidewalk && !e.cw && e.len >= 45
@@ -2719,7 +2739,7 @@
           chosen.midCrossPos = (chosen.p1 + chosen.p2) / 2;
         } else if (modeKey === 'advanced') {
           if (!edges[0].road.hasSidewalk) return null;
-          if (!hasCw || !hasSignal || !hasUnsigPriority) return null;
+          if (!hasCw || !hasSignal || !hasUnsigPriority || blindCrossSpots.length === 0) return null;
           // 2車線または4車線道路で横断歩道のない途中横断を行う
           const crossCandidates = edges.filter(e =>
             (e.road.type === ROAD_TYPE.COLLECTOR || e.road.type === ROAD_TYPE.ARTERIAL) && !e.cw && e.len >= 45
@@ -2727,16 +2747,36 @@
           if (crossCandidates.length === 0) return null;
           const chosen = crossCandidates[Math.floor(Math.random() * crossCandidates.length)];
           chosen.midCrossPos = (chosen.p1 + chosen.p2) / 2;
+        } else if (modeKey === 'expert') {
+          if (!hasSignal || !hasBlindNone || !hasBlindPlayerStop) return null;
         }
 
         const waypoints = [];
         let cwEventInfo = null;
 
         if (isCar) {
-          // 自動車（特級）：各エッジの左側車線ラインを算出して接続
-          for (let i = 0; i < edges.length; i++) {
-            const e = edges[i];
-            e.lineCoord = getLaneCoord(e.road, e.moveDir, 0);
+          // 自動車（特級）：各エッジの走行車線ラインを算出
+          // 4車線道路から右折する場合は、その4車線道路に入った時点からあらかじめ第二車線（laneIdx=1）を選択
+          let runIdx = 0;
+          while (runIdx < edges.length) {
+            let runEnd = runIdx;
+            while (runEnd + 1 < edges.length && edges[runEnd + 1].road === edges[runIdx].road && edges[runEnd + 1].axis === edges[runIdx].axis) {
+              runEnd++;
+            }
+            const eEnd = edges[runEnd];
+            const eAfter = runEnd + 1 < edges.length ? edges[runEnd + 1] : null;
+            let laneIdx = 0;
+            if (eEnd.road.type === ROAD_TYPE.ARTERIAL && eAfter && eEnd.axis !== eAfter.axis) {
+              const rightDir = eEnd.axis === 'h' ? eEnd.moveDir : -eEnd.moveDir;
+              if (eAfter.moveDir === rightDir) {
+                laneIdx = 1;
+              }
+            }
+            for (let k = runIdx; k <= runEnd; k++) {
+              edges[k].laneIdx = laneIdx;
+              edges[k].lineCoord = getLaneCoord(edges[k].road, edges[k].moveDir, laneIdx);
+            }
+            runIdx = runEnd + 1;
           }
 
           const e0 = edges[0];
@@ -2925,6 +2965,8 @@
               moveAxis: bs.moveAxis, moveDir: bs.moveDir,
               playerRoad: bs.playerRoad, crossRoad: bs.crossRoad,
               perpCoord, carDir,
+              stopSignKind: bs.stopSignKind,
+              crashMessage: '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。',
               enabled: false,
               triggered: false
             });
@@ -3100,9 +3142,9 @@
         if (!result) {
           const fallbackNodes = {
             beginner:     [{ hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 4, vi: 5 }, { hi: 5, vi: 5 }, { hi: 5, vi: 4 }],
-            intermediate: [{ hi: 5, vi: 0 }, { hi: 5, vi: 1 }, { hi: 5, vi: 2 }, { hi: 4, vi: 2 }, { hi: 4, vi: 3 }, { hi: 3, vi: 3 }, { hi: 3, vi: 4 }, { hi: 3, vi: 5 }],
+            intermediate: [{ hi: 5, vi: 1 }, { hi: 5, vi: 2 }, { hi: 4, vi: 2 }, { hi: 4, vi: 1 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }],
             advanced:     [{ hi: 5, vi: 0 }, { hi: 5, vi: 1 }, { hi: 4, vi: 1 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }],
-            expert:       [{ hi: 3, vi: 0 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }, { hi: 4, vi: 3 }, { hi: 5, vi: 3 }, { hi: 5, vi: 4 }]
+            expert:       [{ hi: 2, vi: 4 }, { hi: 2, vi: 5 }, { hi: 3, vi: 5 }, { hi: 3, vi: 6 }, { hi: 2, vi: 6 }, { hi: 1, vi: 6 }, { hi: 0, vi: 6 }]
           }[modeKey];
           result = buildCourseFromGridNodes(modeKey, fallbackNodes);
         }
@@ -3356,7 +3398,12 @@
         begBlindCross: false,
         begBallQuest: false,
         begRedLight: false,
-        begCrosswalkFail: false
+        begCrosswalkFail: false,
+        midBlindNoStop: false,
+        midBlindStop: false,
+        midOnewayOppStop: false,
+        expBlindNoStop: false,
+        expBlindStop: false
       };
       const triggeredEvents = {
         begBlindCross: false,
@@ -3621,33 +3668,101 @@
 
       function setupModeEvents(modeKey) {
         clearAllEventEntities();
+        activeEventFlags.begBlindCross = false;
+        activeEventFlags.begBallQuest = false;
+        activeEventFlags.begRedLight = false;
+        activeEventFlags.begCrosswalkFail = false;
+        activeEventFlags.midBlindNoStop = false;
+        activeEventFlags.midBlindStop = false;
+        activeEventFlags.midOnewayOppStop = false;
+        activeEventFlags.expBlindNoStop = false;
+        activeEventFlags.expBlindStop = false;
         triggeredEvents.begBlindCross = false;
         triggeredEvents.begRedLight = false;
         triggeredEvents.begCrosswalkFail = false;
 
-        if (modeKey === 'beginner') {
-          activeEventFlags.begBlindCross = rollEventProb(100);
-          activeEventFlags.begBallQuest = rollEventProb(100);
-          activeEventFlags.begRedLight = rollEventProb(100);
-          activeEventFlags.begCrosswalkFail = rollEventProb(100);
+        const meta = courseState.meta;
 
-          const meta = courseState.meta;
-          // 見通しの悪い交差点（信号なし）は1回以上・複数回発生可能に設定
-          if (meta && meta.blindCrossEvents) {
-            meta.blindCrossEvents.forEach((bc, idx) => {
-              bc.triggered = false;
-              bc.enabled = idx === 0
-                ? activeEventFlags.begBlindCross
-                : (activeEventFlags.begBlindCross && rollEventProb(75));
-            });
-          }
-          // 信号無視イベント（全信号あり交差点で複数回発生可能）
+        // 信号無視イベント（初級・中級・上級・特級の全コースモードで、全信号あり交差点にて複数回発生可能）
+        if (modeKey === 'beginner' || modeKey === 'intermediate' || modeKey === 'advanced' || modeKey === 'expert') {
+          activeEventFlags.begRedLight = rollEventProb(100);
           if (meta && meta.redLightEvents) {
             meta.redLightEvents.forEach(rl => {
               rl.cooldown = 0;
               rl.triggerCount = 0;
             });
           }
+        }
+
+        // 信号のない横断歩道で止まり切れない車（初級・上級で有効）
+        if (modeKey === 'beginner' || modeKey === 'advanced') {
+          activeEventFlags.begCrosswalkFail = rollEventProb(100);
+        }
+
+        // 見通しの悪い交差点で車が急に横切る（モード別・一時停止標識の有無別に設定）
+        if (meta && meta.blindCrossEvents) {
+          meta.blindCrossEvents.forEach(bc => {
+            bc.triggered = false;
+            bc.enabled = false;
+          });
+
+          if (modeKey === 'beginner' || modeKey === 'advanced') {
+            activeEventFlags.begBlindCross = rollEventProb(100);
+            meta.blindCrossEvents.forEach((bc, idx) => {
+              bc.crashMessage = '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。';
+              bc.enabled = idx === 0
+                ? activeEventFlags.begBlindCross
+                : (activeEventFlags.begBlindCross && rollEventProb(75));
+            });
+          } else if (modeKey === 'intermediate') {
+            activeEventFlags.midBlindNoStop = rollEventProb(100);
+            activeEventFlags.midBlindStop = rollEventProb(100);
+            activeEventFlags.midOnewayOppStop = rollEventProb(100);
+            const seenCount = { none: 0, player_side: 0, opposite_oneway: 0 };
+            meta.blindCrossEvents.forEach(bc => {
+              const kind = bc.stopSignKind || 'none';
+              const idx = seenCount[kind]++;
+              if (kind === 'player_side') {
+                bc.crashMessage = '一時停止標識は自転車も守りましょう。';
+                bc.enabled = idx === 0
+                  ? activeEventFlags.midBlindStop
+                  : (activeEventFlags.midBlindStop && rollEventProb(75));
+              } else if (kind === 'opposite_oneway') {
+                bc.crashMessage = '一方通行を逆走しているときは反対側にある一時停止標識に注意が必要です。<br>一時停止標識は自転車も守りましょう。';
+                bc.enabled = idx === 0
+                  ? activeEventFlags.midOnewayOppStop
+                  : (activeEventFlags.midOnewayOppStop && rollEventProb(75));
+              } else {
+                bc.crashMessage = '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。';
+                bc.enabled = idx === 0
+                  ? activeEventFlags.midBlindNoStop
+                  : (activeEventFlags.midBlindNoStop && rollEventProb(75));
+              }
+            });
+          } else if (modeKey === 'expert') {
+            activeEventFlags.expBlindNoStop = rollEventProb(100);
+            activeEventFlags.expBlindStop = rollEventProb(100);
+            const seenCount = { none: 0, player_side: 0, opposite_oneway: 0 };
+            meta.blindCrossEvents.forEach(bc => {
+              const kind = bc.stopSignKind || 'none';
+              const idx = seenCount[kind]++;
+              if (kind === 'player_side') {
+                bc.crashMessage = '一時停止標識を守りましょう。';
+                bc.enabled = idx === 0
+                  ? activeEventFlags.expBlindStop
+                  : (activeEventFlags.expBlindStop && rollEventProb(75));
+              } else {
+                bc.crashMessage = '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。';
+                bc.enabled = idx === 0
+                  ? activeEventFlags.expBlindNoStop
+                  : (activeEventFlags.expBlindNoStop && rollEventProb(75));
+              }
+            });
+          }
+        }
+
+        if (modeKey === 'beginner') {
+          activeEventFlags.begBallQuest = rollEventProb(100);
 
           if (activeEventFlags.begBallQuest && meta && meta.ballEventInfo) {
             const bi = meta.ballEventInfo;
@@ -3722,144 +3837,181 @@
 
         if (gameState.screen !== 'playing') return;
 
-        // 初級モード全4イベントの動的トリガー監視（生成コースに合わせて発動）
-        if (gameState.modeKey === 'beginner' && courseState.meta) {
-          const meta = courseState.meta;
-
-          // 1. 信号のない横断歩道で止まり切れない車が出現
-          //    ・プレイヤーと同じ方角に走行
-          //    ・道路右側歩道を歩いていた場合は横断歩道の真ん中に到達してから開始
-          //    ・道路左側歩道を歩いていた場合は横断歩道にさしかかってから開始
-          if (activeEventFlags.begCrosswalkFail && !triggeredEvents.begCrosswalkFail && meta.cwEventInfo) {
-            const cwInfo = meta.cwEventInfo;
-            const cwRoad = cwInfo.road;
-            const isH = cwInfo.axis === 'h';
-            const cwAlong = cwInfo.pos;
-            const halfW = cwRoad.width / 2;
+        // 共通イベント：信号無視すると車が急に横切る（初級・中級・上級・特級の全信号あり交差点で複数回発生可能）
+        if (courseState.meta && activeEventFlags.begRedLight && courseState.meta.redLightEvents) {
+          for (const rl of courseState.meta.redLightEvents) {
+            if (rl.cooldown > 0) {
+              rl.cooldown = Math.max(0, rl.cooldown - dt);
+              continue;
+            }
+            const sigState = getSignalState(rl.moveAxis);
+            const isH = rl.moveAxis === 'h';
             const pAlong = isH ? player.x : player.z;
             const pPerp = isH ? player.z : player.x;
+            const crossCenter = rl.crossRoad.coord;
+            const crossHalf = rl.crossRoad.width / 2;
 
-            // 横断歩道手前の歩道／路肩を歩いている間に進行方角と左右どちら側かを記録
-            if (Math.abs(pPerp - cwRoad.coord) >= halfW - 1.2 && Math.abs(pPerp - cwRoad.coord) <= getRoadTotalHalfWidth(cwRoad) + 1.2) {
-              const dAlong = pAlong - cwAlong;
-              if (Math.abs(dAlong) >= 3.5 && Math.abs(dAlong) <= 28.0) {
-                const approachDir = dAlong > 0 ? -1 : 1;
-                const sideSign = pPerp < cwRoad.coord ? -1 : 1;
-                crosswalkApproachState.detected = true;
-                crosswalkApproachState.approachDir = approachDir;
-                crosswalkApproachState.sideSign = sideSign;
-                crosswalkApproachState.isLeftSidewalk = isSideLeftOfRoad(cwInfo.axis, approachDir, sideSign);
-              }
+            // 自動車のみ停止線付近（交差点手前 crossHalf + 4.8m 以内〜交差点内）で発動、歩行者・自転車は交差点進入時
+            let inRedLightZone = false;
+            if (player.mode === 'car') {
+              const distToCenter = (crossCenter - pAlong) * rl.moveDir;
+              inRedLightZone = distToCenter < crossHalf + 4.8 && distToCenter > -(crossHalf - 0.3);
+            } else {
+              inRedLightZone = Math.abs(pAlong - crossCenter) < crossHalf - 0.3;
             }
 
-            // 横断歩道に進入したタイミングでイベント発動
-            // ・道路左側歩道から来た場合：横断歩道にさしかかってから開始
-            // ・道路右側歩道から来た場合：横断歩道の真ん中に到達してから開始
-            const onCrosswalkAlong = Math.abs(pAlong - cwAlong) <= 3.6;
-            const isLeftWalk = crosswalkApproachState.detected
-              ? crosswalkApproachState.isLeftSidewalk
-              : cwInfo.isLeftSidewalk;
-            const carDir = crosswalkApproachState.detected
-              ? crosswalkApproachState.approachDir
-              : cwInfo.approachDir;
-            const distFromCenter = Math.abs(pPerp - cwRoad.coord);
+            if (sigState === 'red' &&
+                inRedLightZone &&
+                Math.abs(pPerp - rl.perpCoord) < 5.2) {
+              const crossAxis = rl.crossRoad.axis;
+              // 東西・南北どちらの交差道路でもプレイヤー進入側の手前車線から出現するよう pAlong で比較
+              const carDir = crossAxis === 'h'
+                ? (pAlong <= crossCenter ? 1 : -1)
+                : (pAlong >= crossCenter ? 1 : -1);
 
-            const shouldTriggerCw = onCrosswalkAlong && (
-              isLeftWalk
-                ? (distFromCenter <= halfW + 0.35 && distFromCenter >= halfW - 3.2)
-                : (distFromCenter <= 1.6)
-            );
+              let spawnDist;
+              if (player.mode === 'car') {
+                spawnDist = 8.5;
+              } else if (player.mode === 'bicycle') {
+                spawnDist = 7.0;
+              } else {
+                const isPlayerRunning = keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15;
+                spawnDist = isPlayerRunning ? 10.0 : 12.0;
+              }
 
-            if (shouldTriggerCw) {
-              // プレイヤーと同じ方角に走行し、進行先車線で止まり切れない車を出現させる
-              // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
-              const spawnLane = (cwRoad.type === ROAD_TYPE.ARTERIAL && !isLeftWalk) ? 1 : 0;
-              const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
-              const spawnDist = isPlayerRunning ? 10.0 : 12.0;
-              const rawSpawnPos = cwAlong - carDir * spawnDist;
-              const spawnPos = Math.max(cwRoad.min + 4, Math.min(cwRoad.max - 4, rawSpawnPos));
+              const targetPerp = player.mode === 'car' ? pPerp : rl.perpCoord;
+              const crossStartPos = targetPerp - carDir * spawnDist;
+              const clampedPos = Math.max(rl.crossRoad.min + 4, Math.min(rl.crossRoad.max - 4, crossStartPos));
               const spawned = spawnEventVehicle({
-                specIdx: 1, color: 0xb91c1c,
-                road: cwRoad, dir: carDir, lane: spawnLane, pos: spawnPos,
-                speed: 11.5, brakeAtPos: cwAlong, maxLife: 10,
-                crashMessage: '横断歩道は歩行者優先ですが、止まり切れない車がいる場合は待ちましょう。'
+                specIdx: 1, color: 0x1d4ed8,
+                road: rl.crossRoad, dir: carDir, lane: 0, pos: clampedPos,
+                speed: 13.5, maxLife: 9,
+                crashMessage: '信号を守りましょう。'
               });
               if (spawned) {
-                triggeredEvents.begCrosswalkFail = true;
+                rl.triggerCount++;
+                rl.cooldown = 4.5;
               }
             }
           }
+        }
 
-          // 2. 信号無視すると車が急に横切る（コース上の全信号あり交差点で1回以上・複数回発生可能）
-          if (activeEventFlags.begRedLight && meta.redLightEvents) {
-            for (const rl of meta.redLightEvents) {
-              if (rl.cooldown > 0) {
-                rl.cooldown = Math.max(0, rl.cooldown - dt);
-                continue;
-              }
-              const sigState = getSignalState(rl.moveAxis);
-              const isH = rl.moveAxis === 'h';
-              const pAlong = isH ? player.x : player.z;
-              const pPerp = isH ? player.z : player.x;
-              const crossCenter = rl.crossRoad.coord;
-              const crossHalf = rl.crossRoad.width / 2;
+        // 共通イベント：信号のない横断歩道で止まり切れない車が出現（初級・上級で有効）
+        // ・プレイヤーと同じ方角に走行
+        // ・道路右側歩道を歩いていた場合は横断歩道の真ん中に到達してから開始
+        // ・道路左側歩道を歩いていた場合は横断歩道にさしかかってから開始
+        if (courseState.meta && activeEventFlags.begCrosswalkFail && !triggeredEvents.begCrosswalkFail && courseState.meta.cwEventInfo) {
+          const cwInfo = courseState.meta.cwEventInfo;
+          const cwRoad = cwInfo.road;
+          const isH = cwInfo.axis === 'h';
+          const cwAlong = cwInfo.pos;
+          const halfW = cwRoad.width / 2;
+          const pAlong = isH ? player.x : player.z;
+          const pPerp = isH ? player.z : player.x;
 
-              if (sigState === 'red' &&
-                  Math.abs(pAlong - crossCenter) < crossHalf - 0.3 &&
-                  Math.abs(pPerp - rl.perpCoord) < 5.2) {
-                const crossAxis = rl.crossRoad.axis;
-                // 東西・南北どちらの交差道路でもプレイヤー進入側の手前車線から出現するよう pAlong で比較
-                const carDir = crossAxis === 'h'
-                  ? (pAlong <= crossCenter ? 1 : -1)
-                  : (pAlong >= crossCenter ? 1 : -1);
-                // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
-                const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
-                const spawnDist = isPlayerRunning ? 10.0 : 12.0;
-                const crossStartPos = rl.perpCoord - carDir * spawnDist;
-                const clampedPos = Math.max(rl.crossRoad.min + 4, Math.min(rl.crossRoad.max - 4, crossStartPos));
-                const spawned = spawnEventVehicle({
-                  specIdx: 1, color: 0x1d4ed8,
-                  road: rl.crossRoad, dir: carDir, lane: 0, pos: clampedPos,
-                  speed: 13.5, maxLife: 9,
-                  crashMessage: '信号を守りましょう。'
-                });
-                if (spawned) {
-                  rl.triggerCount++;
-                  rl.cooldown = 4.5;
-                }
-              }
+          // 横断歩道手前の歩道／路肩を歩いている間に進行方角と左右どちら側かを記録
+          if (Math.abs(pPerp - cwRoad.coord) >= halfW - 1.2 && Math.abs(pPerp - cwRoad.coord) <= getRoadTotalHalfWidth(cwRoad) + 1.2) {
+            const dAlong = pAlong - cwAlong;
+            if (Math.abs(dAlong) >= 3.5 && Math.abs(dAlong) <= 28.0) {
+              const approachDir = dAlong > 0 ? -1 : 1;
+              const sideSign = pPerp < cwRoad.coord ? -1 : 1;
+              crosswalkApproachState.detected = true;
+              crosswalkApproachState.approachDir = approachDir;
+              crosswalkApproachState.sideSign = sideSign;
+              crosswalkApproachState.isLeftSidewalk = isSideLeftOfRoad(cwInfo.axis, approachDir, sideSign);
             }
           }
 
-          // 3. 見通しの悪い交差点で車が急に横切る（コース上の複数交差点で1回以上発生）
-          //    プレイヤーが交差点にさしかかってから開始（一方通行の向きも遵守）
-          if (activeEventFlags.begBlindCross && meta.blindCrossEvents) {
-            for (const bc of meta.blindCrossEvents) {
-              if (!bc.enabled || bc.triggered) continue;
-              const isH = bc.moveAxis === 'h';
-              const pAlong = isH ? player.x : player.z;
-              const pPerp = isH ? player.z : player.x;
-              const crossCoord = bc.crossRoad.coord;
-              const entryEdge = crossCoord - bc.moveDir * (bc.crossRoad.width / 2);
-              const distPastEntry = (pAlong - entryEdge) * bc.moveDir;
+          // 横断歩道に進入したタイミングでイベント発動
+          // ・道路左側歩道から来た場合：横断歩道にさしかかってから開始
+          // ・道路右側歩道から来た場合：横断歩道の真ん中に到達してから開始
+          const onCrosswalkAlong = Math.abs(pAlong - cwAlong) <= 3.6;
+          const isLeftWalk = crosswalkApproachState.detected
+            ? crosswalkApproachState.isLeftSidewalk
+            : cwInfo.isLeftSidewalk;
+          const carDir = crosswalkApproachState.detected
+            ? crosswalkApproachState.approachDir
+            : cwInfo.approachDir;
+          const distFromCenter = Math.abs(pPerp - cwRoad.coord);
 
-              if (Math.abs(pPerp - bc.perpCoord) < 5.5 && distPastEntry >= -1.5 && distPastEntry <= bc.crossRoad.width * 0.75) {
-                const targetCrossPos = bc.perpCoord;
-                const rawSpawnPos = targetCrossPos - bc.carDir * 16.5;
-                const spawnPos = Math.max(bc.crossRoad.min + 4, Math.min(bc.crossRoad.max - 4, rawSpawnPos));
-                const spawned = spawnEventVehicle({
-                  specIdx: 0, color: 0xfef08a,
-                  road: bc.crossRoad, dir: bc.carDir, lane: 0, pos: spawnPos,
-                  speed: 11.5, maxLife: 10,
-                  crashMessage: '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。'
-                });
-                if (spawned) {
-                  bc.triggered = true;
-                }
+          const shouldTriggerCw = onCrosswalkAlong && (
+            isLeftWalk
+              ? (distFromCenter <= halfW + 0.35 && distFromCenter >= halfW - 3.2)
+              : (distFromCenter <= 1.6)
+          );
+
+          if (shouldTriggerCw) {
+            // プレイヤーと同じ方角に走行し、進行先車線で止まり切れない車を出現させる
+            // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
+            const spawnLane = (cwRoad.type === ROAD_TYPE.ARTERIAL && !isLeftWalk) ? 1 : 0;
+            const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
+            const spawnDist = isPlayerRunning ? 10.0 : 12.0;
+            const rawSpawnPos = cwAlong - carDir * spawnDist;
+            const spawnPos = Math.max(cwRoad.min + 4, Math.min(cwRoad.max - 4, rawSpawnPos));
+            const spawned = spawnEventVehicle({
+              specIdx: 1, color: 0xb91c1c,
+              road: cwRoad, dir: carDir, lane: spawnLane, pos: spawnPos,
+              speed: 11.5, brakeAtPos: cwAlong, maxLife: 10,
+              crashMessage: '横断歩道は歩行者優先ですが、止まり切れない車がいる場合は待ちましょう。'
+            });
+            if (spawned) {
+              triggeredEvents.begCrosswalkFail = true;
+            }
+          }
+        }
+
+        // 共通イベント：見通しの悪い交差点で車が急に横切る（初級・中級・上級・特級の複数交差点で発生）
+        // ・中級：一時停止なし / プレイヤー側一時停止 / 一方通行逆走・対岸一時停止
+        // ・特級：一時停止なし / プレイヤー側一時停止
+        if (courseState.meta && courseState.meta.blindCrossEvents) {
+          for (const bc of courseState.meta.blindCrossEvents) {
+            if (!bc.enabled || bc.triggered) continue;
+            const isH = bc.moveAxis === 'h';
+            const pAlong = isH ? player.x : player.z;
+            const pPerp = isH ? player.z : player.x;
+            const crossCoord = bc.crossRoad.coord;
+            const entryEdge = crossCoord - bc.moveDir * (bc.crossRoad.width / 2);
+            const distPastEntry = (pAlong - entryEdge) * bc.moveDir;
+
+            const isCarMode = player.mode === 'car';
+            const isBicycleMode = player.mode === 'bicycle';
+            const triggerMin = isCarMode ? -5.0 : (isBicycleMode ? -1.5 : -0.8);
+
+            if (Math.abs(pPerp - bc.perpCoord) < 5.5 && distPastEntry >= triggerMin && distPastEntry <= bc.crossRoad.width * 0.75) {
+              // 一方通行以外では歩行者含め全モードでプレイヤー進入側の手前車線から出現させる
+              let carDir = bc.carDir;
+              if (bc.crossRoad.type !== ROAD_TYPE.ONEWAY) {
+                carDir = bc.crossRoad.axis === 'h'
+                  ? (pAlong <= crossCoord ? 1 : -1)
+                  : (pAlong >= crossCoord ? 1 : -1);
+              }
+              const targetCrossPos = pPerp;
+              let spawnDist;
+              if (isCarMode) {
+                spawnDist = 7.5;
+              } else if (isBicycleMode) {
+                spawnDist = 9.0;
+              } else {
+                const isPlayerRunning = keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15;
+                spawnDist = isPlayerRunning ? 9.0 : 13.5;
+              }
+              const rawSpawnPos = targetCrossPos - carDir * spawnDist;
+              const spawnPos = Math.max(bc.crossRoad.min + 4, Math.min(bc.crossRoad.max - 4, rawSpawnPos));
+              const spawned = spawnEventVehicle({
+                specIdx: 0, color: 0xfef08a,
+                road: bc.crossRoad, dir: carDir, lane: 0, pos: spawnPos,
+                speed: 11.5, maxLife: 10,
+                crashMessage: bc.crashMessage || '道路に出る時、道路を横断する時は左右を見て車が接近していないことを確認しましょう。'
+              });
+              if (spawned) {
+                bc.triggered = true;
               }
             }
           }
+        }
 
+        // 初級モード固有イベントの動的トリガー監視（ボールを追いかけるクエスト）
+        if (gameState.modeKey === 'beginner' && courseState.meta) {
           // 4. ボールを追いかけるクエスト（動的区間・プレイヤーと同方向・3台以内発生＆コース復帰時も発生）
           if (ballQuest.carCooldown > 0) {
             ballQuest.carCooldown = Math.max(0, ballQuest.carCooldown - dt);
@@ -4009,6 +4161,15 @@
       // ==========================================
       const replayOverlayEl = document.getElementById('replayOverlay');
       const replayCrashMessageEl = document.getElementById('replayCrashMessage');
+
+      function renderReplayMessageWithBreaks(el, message) {
+        el.textContent = '';
+        const parts = String(message).split(/<br\s*\/?>/gi);
+        parts.forEach((part, idx) => {
+          if (idx > 0) el.appendChild(document.createElement('br'));
+          el.appendChild(document.createTextNode(part));
+        });
+      }
       const replayResumeBtn = document.getElementById('replayResumeBtn');
       const replayToTitleBtn = document.getElementById('replayToTitleBtn');
 
@@ -4124,7 +4285,7 @@
         document.getElementById('cockpitOverlay').classList.add('hidden');
         document.getElementById('playHud').classList.add('hidden');
 
-        replayCrashMessageEl.innerHTML = hitEntity.crashMessage || '周囲の車の動きをよく確認してから進みましょう。';
+        renderReplayMessageWithBreaks(replayCrashMessageEl, hitEntity.crashMessage || '周囲の車の動きをよく確認してから進みましょう。');
         replayResumeBtn.classList.toggle('hidden', gameState.modeKey !== 'free');
         replayOverlayEl.classList.remove('hidden');
 
