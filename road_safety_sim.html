@@ -662,7 +662,17 @@
         lookYawOffset: 0,
         lookPitchOffset: 0,
         bobPhase: 0,
-        currentYOffset: 0
+        currentYOffset: 0,
+        fallen: false,
+        fallProgress: 0,
+        fallRoll: 0,
+        fallTargetRoll: 0,
+        fallStartX: 0,
+        fallStartZ: 0,
+        fallEndX: 0,
+        fallEndZ: 0,
+        fallTimer: 0,
+        fallTruckEnt: null
       };
 
       const keys = {
@@ -2259,6 +2269,7 @@
             speed: spec.maxSpeed * 0.75, maxSpeed: spec.maxSpeed,
             halfW: spec.w / 2, halfL: spec.l / 2,
             state: 'straight', plannedTurn: null, turnData: null,
+            overtake: null,
             blinker: 'none', stuckTimer: 0, resolveTimer: 0,
             crashMessage: '周囲の車の動きをよく確認してから進みましょう。'
           });
@@ -2375,6 +2386,138 @@
         car.turnData = { type: plan.type, phase: 'curve', alignDist: 0, fromRoad, fromDir, toRoad, toDir, toLane, targetLaneC, targetYaw, tDirX, tDirZ, p0, p1, p2, p3, arcLen: Math.max(4.0, arcLen), t: 0 };
       }
 
+      // 駐車中のイベント用AI車両を追い越すための共通ヘルパー（既存AI車両・動いているイベント用AI車両の両方で使用）
+      function computeOvertakePassPerp(car, parked) {
+        const road = car.road;
+        const isH = road.axis === 'h';
+        const rightSign = isH ? car.dir : -car.dir;
+        const basePerp = getLaneCoord(road, car.dir, car.lane);
+        const parkedPerp = isH ? parked.z : parked.x;
+
+        // 通常走行ラインが駐車車両と横方向に重ならない場合は追い越し不要
+        if (Math.abs(basePerp - parkedPerp) >= car.halfW + parked.halfW + 0.35) {
+          return null;
+        }
+
+        // 4車線幹線道路は反対車線へ出ずに同方向の別車線へ車線変更して追い越す
+        if (road.type === ROAD_TYPE.ARTERIAL) {
+          if (car.lane === 0) {
+            const lane1Perp = getLaneCoord(road, car.dir, 1);
+            if ((lane1Perp - parkedPerp) * rightSign >= parked.halfW + car.halfW + 0.55) {
+              return lane1Perp;
+            }
+          } else if (car.lane === 1) {
+            const lane0Perp = getLaneCoord(road, car.dir, 0);
+            if (Math.abs(lane0Perp - parkedPerp) >= parked.halfW + car.halfW + 0.55) {
+              return lane0Perp;
+            }
+          }
+        }
+
+        const needPerp = parkedPerp + rightSign * (parked.halfW + car.halfW + 0.70);
+        const roadRightEdge = road.coord + rightSign * (road.width / 2 - car.halfW - 0.20);
+        const passPerp = ((needPerp - roadRightEdge) * rightSign > 0) ? roadRightEdge : needPerp;
+        const clearance = (passPerp - parkedPerp) * rightSign - (parked.halfW + car.halfW);
+        if (clearance < 0.25) return null;
+        return passPerp;
+      }
+
+      function findBlockingParkedVehicle(car) {
+        if (!car.road || car.state !== 'straight') return null;
+        const isH = car.road.axis === 'h';
+        let best = null;
+        let bestDist = Infinity;
+
+        for (let i = 0; i < eventEntities.length; i++) {
+          const e = eventEntities[i];
+          if (e.type !== 'event_vehicle' || !e.isParked || e.shouldDespawn) continue;
+          if (e.road !== car.road) continue;
+          const eAlong = isH ? e.x : e.z;
+          const fwdDist = (eAlong - car.pos) * car.dir;
+          if (fwdDist <= 0.5 || fwdDist > 22.0) continue;
+
+          const passPerp = computeOvertakePassPerp(car, e);
+          if (passPerp === null) continue;
+          if (fwdDist < bestDist) {
+            bestDist = fwdDist;
+            best = { target: e, fwdDist, passPerp, targetAlong: eAlong };
+          }
+        }
+        return best;
+      }
+
+      function isOvertakePathClear(car, parked, passPerp) {
+        const road = car.road;
+        const isH = road.axis === 'h';
+        const parkedAlong = isH ? parked.x : parked.z;
+        const passFinishDist = (parkedAlong - car.pos) * car.dir + parked.halfL + car.halfL + 6.5;
+        const passSpeed = Math.max(4.5, Math.min(car.maxSpeed || car.baseSpeed || 8.0, 7.5));
+        const tPass = passFinishDist / passSpeed;
+        const myFwdX = isH ? car.dir : 0;
+        const myFwdZ = isH ? 0 : car.dir;
+
+        const allVehs = frameAllVehicles.length > 0 ? frameAllVehicles : npcCars;
+        for (let i = 0; i < allVehs.length; i++) {
+          const o = allVehs[i];
+          if (o.id === car.id || o.id === parked.id) continue;
+          const oAlong = isH ? o.x : o.z;
+          const oPerp = isH ? o.z : o.x;
+          if (Math.abs(oPerp - passPerp) >= car.halfW + o.halfW + 0.85) continue;
+
+          const oFwdX = Math.sin(o.yaw), oFwdZ = Math.cos(o.yaw);
+          const headingDot = myFwdX * oFwdX + myFwdZ * oFwdZ;
+          const relAlong = (oAlong - car.pos) * car.dir;
+
+          if (headingDot < -0.5) {
+            // 対向車：追い越し完了までの間に対向車が重なる区間に入ってくるなら追い越し不可
+            const oncomingTravel = Math.max(o.speed || 0, 10.5) * tPass;
+            if (relAlong > -(car.halfL + o.halfL + 1.5) && relAlong < passFinishDist + oncomingTravel + 8.0) {
+              return false;
+            }
+          } else if (headingDot > 0.5) {
+            // 同方向の並走車・後方接近車：追い越し先車線にいる場合は待機
+            if (relAlong > -12.0 && relAlong < passFinishDist + 4.0) {
+              return false;
+            }
+          } else {
+            // 交差方向から追い越し区間内へ進入している車両がいる場合も待機
+            if (relAlong > -(car.halfL + o.halfL + 1.0) && relAlong < passFinishDist + 4.0) {
+              return false;
+            }
+          }
+        }
+
+        // プレイ中でプレイヤーが自動車モードの場合、プレイヤーが対向車として接近していないかも確認
+        if (gameState.screen === 'playing' && player.mode === 'car') {
+          const pAlong = isH ? player.x : player.z;
+          const pPerp = isH ? player.z : player.x;
+          const pRadius = MODES.car.radius;
+          if (Math.abs(pPerp - passPerp) < car.halfW + pRadius + 0.95) {
+            const pFwdX = Math.sin(player.heading);
+            const pFwdZ = -Math.cos(player.heading);
+            const headingDot = myFwdX * pFwdX + myFwdZ * pFwdZ;
+            const relAlong = (pAlong - car.pos) * car.dir;
+            if (headingDot < -0.4) {
+              const pTravel = Math.max(Math.abs(player.speed), 10.0) * tPass;
+              if (relAlong > -(car.halfL + 3.0) && relAlong < passFinishDist + pTravel + 8.0) {
+                return false;
+              }
+            } else if (relAlong > -10.0 && relAlong < passFinishDist + 4.0) {
+              return false;
+            }
+          }
+        }
+
+        return true;
+      }
+
+      function applyBlinkerVisuals(car, blinkOn) {
+        const leftOn = (car.blinker === 'left' || car.blinker === 'hazard') && blinkOn;
+        const rightOn = (car.blinker === 'right' || car.blinker === 'hazard') && blinkOn;
+        car.leftBlinkerMat.color.setHex(leftOn ? 0xff9500 : 0x523200);
+        car.rightBlinkerMat.color.setHex(rightOn ? 0xff9500 : 0x523200);
+      }
+
       function updateSignalsAndNPCs(dt) {
         signalClock += dt;
         const blinkOn = Math.floor(signalClock * 3.2) % 2 === 0;
@@ -2406,6 +2549,7 @@
           let forceImmediateStop = false;
           let blockedByPlayer = false;
           let waitingForSignal = false;
+          let waitingToOvertake = false;
           if (car.resolveTimer > 0) car.resolveTimer = Math.max(0, car.resolveTimer - dt);
 
           if (gameState.screen === 'playing') {
@@ -2414,10 +2558,63 @@
             }
           }
 
+          // 駐車中のイベント用AI車両を検知し、対向車がいないことを確認して追い越しを開始・継続する
+          if (car.state === 'straight') {
+            if (!car.overtake) {
+              const blk = findBlockingParkedVehicle(car);
+              if (blk) {
+                if (isOvertakePathClear(car, blk.target, blk.passPerp)) {
+                  const basePerp = getLaneCoord(car.road, car.dir, car.lane);
+                  car.overtake = {
+                    targetId: blk.target.id,
+                    target: blk.target,
+                    basePerp,
+                    passPerp: blk.passPerp,
+                    curPerp: car.road.axis === 'h' ? car.z : car.x,
+                    phase: 'shift_out'
+                  };
+                } else {
+                  const waitGap = car.halfL + blk.target.halfL + 4.5;
+                  if (blk.fwdDist <= waitGap) {
+                    forceImmediateStop = true;
+                    targetSpeed = 0;
+                    waitingToOvertake = true;
+                  } else if (blk.fwdDist < waitGap + 10.0) {
+                    targetSpeed = Math.min(targetSpeed, car.maxSpeed * ((blk.fwdDist - waitGap) / 10.0));
+                    waitingToOvertake = true;
+                  }
+                }
+              }
+            } else {
+              const ot = car.overtake;
+              const targetAlive = ot.target && !ot.target.shouldDespawn && ot.target.isParked && eventEntities.includes(ot.target);
+              if (!targetAlive) {
+                ot.phase = 'shift_back';
+              } else {
+                const tAlong = car.road.axis === 'h' ? ot.target.x : ot.target.z;
+                const fwdToParked = (tAlong - car.pos) * car.dir;
+                const gapToRear = fwdToParked - (car.halfL + ot.target.halfL);
+                if (ot.phase === 'shift_out') {
+                  targetSpeed = Math.min(targetSpeed, gapToRear > 2.5 ? 6.2 : 2.4);
+                } else if (ot.phase === 'passing') {
+                  targetSpeed = Math.min(targetSpeed, 7.8);
+                  if ((car.pos - tAlong) * car.dir >= ot.target.halfL + car.halfL + 2.8) {
+                    ot.phase = 'shift_back';
+                  }
+                } else if (ot.phase === 'shift_back') {
+                  targetSpeed = Math.min(targetSpeed, 7.5);
+                }
+              }
+            }
+          } else {
+            car.overtake = null;
+          }
+
           const fwdX = Math.sin(car.yaw), fwdZ = Math.cos(car.yaw);
           for (let oi = 0; oi < frameAllVehicles.length; oi++) {
             const other = frameAllVehicles[oi];
             if (other.id === car.id) continue;
+            if (car.overtake && other.id === car.overtake.targetId) continue;
             const dx = other.x - car.x, dz = other.z - car.z, dist = Math.hypot(dx, dz);
             const minGap = car.halfL + other.halfL + 1.1;
             if (dist < minGap + 5.5 && dist > 0.01) {
@@ -2445,11 +2642,11 @@
             }
             if (nextCross) {
               const crossHalf = nextCross.width / 2;
-              if (minDist < 22 && (!car.plannedTurn || car.plannedTurn.crossRoad !== nextCross)) {
+              if (!car.overtake && minDist < 22 && (!car.plannedTurn || car.plannedTurn.crossRoad !== nextCross)) {
                 car.plannedTurn = chooseTurnPlan(car, nextCross);
               }
               const isCorner = isMapCornerIntersection(car.road, nextCross);
-              car.blinker = (!isCorner && car.plannedTurn && car.plannedTurn.crossRoad === nextCross && minDist < 19 && car.plannedTurn.type !== 'straight') ? car.plannedTurn.type : 'none';
+              car.blinker = (!isCorner && !car.overtake && car.plannedTurn && car.plannedTurn.crossRoad === nextCross && minDist < 19 && car.plannedTurn.type !== 'straight') ? car.plannedTurn.type : 'none';
 
               const hasSig = isSignalizedIntersection(car.road.axis === 'h' ? car.road : nextCross, car.road.axis === 'v' ? car.road : nextCross) &&
                 (car.road.type === ROAD_TYPE.ARTERIAL || car.road.type === ROAD_TYPE.COLLECTOR) &&
@@ -2463,7 +2660,7 @@
                 }
               }
 
-              if (car.plannedTurn && car.plannedTurn.crossRoad === nextCross && car.plannedTurn.type !== 'straight') {
+              if (!car.overtake && car.plannedTurn && car.plannedTurn.crossRoad === nextCross && car.plannedTurn.type !== 'straight') {
                 const turnStartDist = crossHalf + 1.4 + car.spec.wheelbase * 0.5;
                 if (minDist < turnStartDist + 6.0) targetSpeed = Math.min(targetSpeed, 5.2);
                 if (minDist <= turnStartDist && targetSpeed > 0.1 && !forceImmediateStop) {
@@ -2471,23 +2668,56 @@
                   continue;
                 }
               }
+            } else {
+              car.blinker = 'none';
             }
 
             if (forceImmediateStop) car.speed = 0;
             else if (car.speed < targetSpeed) car.speed = Math.min(targetSpeed, car.speed + 5.5 * dt);
             else car.speed = Math.max(targetSpeed, car.speed - 11.0 * dt);
 
+            const prevX = car.x, prevZ = car.z;
             car.pos += car.dir * car.speed * dt;
-            const laneC = getLaneCoord(car.road, car.dir, car.lane);
+            let laneC = getLaneCoord(car.road, car.dir, car.lane);
+
+            if (car.overtake) {
+              const ot = car.overtake;
+              if (ot.phase === 'shift_out') {
+                car.blinker = 'right';
+                const latSpd = Math.max(3.0, car.speed * 0.65);
+                const diff = ot.passPerp - ot.curPerp;
+                ot.curPerp += Math.sign(diff) * Math.min(Math.abs(diff), latSpd * dt);
+                if (Math.abs(ot.passPerp - ot.curPerp) < 0.04) {
+                  ot.curPerp = ot.passPerp;
+                  ot.phase = 'passing';
+                }
+              } else if (ot.phase === 'passing') {
+                car.blinker = 'none';
+              } else if (ot.phase === 'shift_back') {
+                car.blinker = 'left';
+                const latSpd = Math.max(2.4, car.speed * 0.45);
+                const diff = ot.basePerp - ot.curPerp;
+                ot.curPerp += Math.sign(diff) * Math.min(Math.abs(diff), latSpd * dt);
+                if (Math.abs(ot.basePerp - ot.curPerp) < 0.04) {
+                  ot.curPerp = ot.basePerp;
+                  car.overtake = null;
+                  car.blinker = 'none';
+                }
+              }
+              laneC = ot.curPerp;
+            }
+
             car.x = car.road.axis === 'h' ? car.pos : laneC;
             car.z = car.road.axis === 'h' ? laneC : car.pos;
-            car.yaw = car.road.axis === 'h' ? (car.dir === 1 ? Math.PI / 2 : -Math.PI / 2) : (car.dir === 1 ? 0 : Math.PI);
+            const moveDx = car.x - prevX, moveDz = car.z - prevZ;
+            const baseYaw = car.road.axis === 'h' ? (car.dir === 1 ? Math.PI / 2 : -Math.PI / 2) : (car.dir === 1 ? 0 : Math.PI);
+            car.yaw = (car.overtake && Math.hypot(moveDx, moveDz) > 0.005) ? Math.atan2(moveDx, moveDz) : baseYaw;
             const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), wb = car.spec.wheelbase;
             car.frontX = car.x + fx * (wb / 2); car.frontZ = car.z + fz * (wb / 2);
             car.rearX = car.x - fx * (wb / 2); car.rearZ = car.z - fz * (wb / 2);
 
-            if (car.pos > car.road.max - 1.5) { car.pos = car.road.min + 3.5; car.plannedTurn = null; }
-            else if (car.pos < car.road.min + 1.5) { car.pos = car.road.max - 3.5; car.plannedTurn = null; }
+            if (car.pos > car.road.max - 1.5) { car.pos = car.road.min + 3.5; car.plannedTurn = null; car.overtake = null; }
+            else if (car.pos < car.road.min + 1.5) { car.pos = car.road.max - 3.5; car.plannedTurn = null; car.overtake = null; }
           } else {
             const td = car.turnData;
             targetSpeed = Math.min(targetSpeed, td.type === 'right' ? 5.6 : 4.8);
@@ -2533,7 +2763,7 @@
             }
           }
 
-          if (car.speed < 0.2 && !waitingForSignal && !blockedByPlayer) {
+          if (car.speed < 0.2 && !waitingForSignal && !blockedByPlayer && !waitingToOvertake) {
             car.stuckTimer += dt;
             if (car.stuckTimer >= 3.0) { car.resolveTimer = 3.0; car.stuckTimer = 0; }
           } else {
@@ -2542,8 +2772,7 @@
 
           car.mesh.position.set(car.x, 0, car.z);
           car.mesh.rotation.y = car.yaw;
-          car.leftBlinkerMat.color.setHex(car.blinker === 'left' && blinkOn ? 0xff9500 : 0x523200);
-          car.rightBlinkerMat.color.setHex(car.blinker === 'right' && blinkOn ? 0xff9500 : 0x523200);
+          applyBlinkerVisuals(car, blinkOn);
         }
       }
 
@@ -2662,6 +2891,7 @@
         let hasUnsigPriority = false;
         const signalSpots = [];
         const blindCrossSpots = [];
+        const leftTurnInnerSpots = [];
 
         for (let i = 0; i < edges.length - 1; i++) {
           const eIn = edges[i], eOut = edges[i + 1];
@@ -2709,6 +2939,23 @@
               });
             }
           }
+
+          // 車道の左側を直進通過する歩道あり道路（2車線・4車線）で、右から大型車が左折可能な交差点を記録
+          if (eIn.axis === eOut.axis && eIn.road.hasSidewalk &&
+              !(eIn.road.type === ROAD_TYPE.ONEWAY && eIn.road.dir !== eIn.moveDir)) {
+            const leftDir = eIn.axis === 'h' ? -eIn.moveDir : eIn.moveDir;
+            const hasLeftBranch = eIn.axis === 'h'
+              ? (leftDir === -1 ? ip.hasNorth : ip.hasSouth)
+              : (leftDir === -1 ? ip.hasWest : ip.hasEast);
+            if (hasLeftBranch && !(crossRoad.type === ROAD_TYPE.ONEWAY && crossRoad.dir !== leftDir)) {
+              leftTurnInnerSpots.push({
+                edgeIdx: i, node, ix: ip.ix, iz: ip.iz,
+                moveAxis: eIn.axis, moveDir: eIn.moveDir,
+                playerRoad: eIn.road, crossRoad,
+                toDir: leftDir
+              });
+            }
+          }
         }
 
         // 右左折を必ず1回以上含むこと
@@ -2730,13 +2977,64 @@
           if (!edges[0].road.hasSidewalk) return null;
           if (!hasOnewayRev || !hasUnsigStop || !hasUnsigPriority || !hasSignal) return null;
           if (!hasBlindNone || !hasBlindPlayerStop || !hasBlindOnewayOppStop) return null;
-          // 自転車は歩道あり2車線道路で横断歩道のない途中横断を行う
-          const crossCandidates = edges.filter(e =>
-            e.road.type === ROAD_TYPE.COLLECTOR && e.road.hasSidewalk && !e.cw && e.len >= 45
-          );
-          if (crossCandidates.length === 0) return null;
-          const chosen = crossCandidates[Math.floor(Math.random() * crossCandidates.length)];
-          chosen.midCrossPos = (chosen.p1 + chosen.p2) / 2;
+          if (leftTurnInnerSpots.length === 0) return null;
+
+          // 中級（自転車）は異なる道路連続区間（ラン）上で以下3種の横断歩道なし途中横断を行う：
+          // 1) parked_between     : 2車線道路・横断箇所の前後に駐車車両あり（次車線で対向車）
+          // 2) parked_sudden_start: 2車線以上道路・左路肩の駐車車両の前を通って横断（突然発進）
+          // 3) no_parked          : 2車線以上道路・駐車車両なし（後方から車が接近）
+          const ltEdgeIdxSet = new Set();
+          leftTurnInnerSpots.forEach(s => {
+            ltEdgeIdxSet.add(s.edgeIdx);
+            ltEdgeIdxSet.add(s.edgeIdx + 1);
+          });
+
+          let tmpRunId = 0;
+          for (let i = 0; i < edges.length; i++) {
+            if (i > 0 && (edges[i - 1].road !== edges[i].road || edges[i - 1].axis !== edges[i].axis)) {
+              tmpRunId++;
+            }
+            edges[i].runId = tmpRunId;
+          }
+
+          const safeCrossAll = edges.filter(e => {
+            if ((e.road.type !== ROAD_TYPE.COLLECTOR && e.road.type !== ROAD_TYPE.ARTERIAL) || !e.road.hasSidewalk || e.cw || e.len < 45) {
+              return false;
+            }
+            // 同一道路直進区間の後続に左折内輪差スポットがあると途中横断後に左側へ強制復帰する矛盾が起きるため除外
+            for (let j = e.index + 1; j < edges.length; j++) {
+              if (edges[j].runId !== e.runId) break;
+              if (ltEdgeIdxSet.has(j)) return false;
+            }
+            return true;
+          });
+
+          // 各ランから1エッジを代表選択（左折内輪差エッジ以外を優先）
+          const repByRun = new Map();
+          safeCrossAll.forEach(e => {
+            const cur = repByRun.get(e.runId);
+            if (!cur || (ltEdgeIdxSet.has(cur.index) && !ltEdgeIdxSet.has(e.index))) {
+              repByRun.set(e.runId, e);
+            }
+          });
+          const runReps = Array.from(repByRun.values());
+          if (runReps.length < 3) return null;
+
+          const colReps = runReps.filter(e => e.road.type === ROAD_TYPE.COLLECTOR);
+          if (colReps.length === 0) return null;
+
+          const eBetween = colReps[Math.floor(Math.random() * colReps.length)];
+          const rem1 = runReps.filter(e => e !== eBetween);
+          const eSudden = rem1[Math.floor(Math.random() * rem1.length)];
+          const rem2 = rem1.filter(e => e !== eSudden);
+          const ePlain = rem2[Math.floor(Math.random() * rem2.length)];
+
+          eBetween.midCrossPos = (eBetween.p1 + eBetween.p2) / 2;
+          eBetween.midCrossKind = 'parked_between';
+          eSudden.midCrossPos = (eSudden.p1 + eSudden.p2) / 2;
+          eSudden.midCrossKind = 'parked_sudden_start';
+          ePlain.midCrossPos = (ePlain.p1 + ePlain.p2) / 2;
+          ePlain.midCrossKind = 'no_parked';
         } else if (modeKey === 'advanced') {
           if (!edges[0].road.hasSidewalk) return null;
           if (!hasCw || !hasSignal || !hasUnsigPriority || blindCrossSpots.length === 0) return null;
@@ -2798,48 +3096,65 @@
           const gPos = eLast.p2 - eLast.moveDir * Math.min(20, eLast.len * 0.35);
           waypoints.push(eLast.axis === 'h' ? { x: gPos, z: eLast.lineCoord } : { x: eLast.lineCoord, z: gPos });
         } else {
-          // 歩行者・自転車：各エッジの開始側・終了側(sideSign)を決定
+          // 歩行者・自転車：同一道路の連続区間（ラン）単位で走行側(sideSign)を決定し、直進途中の側食い違い（斜め横断）を構造的に防止
           const isBicycle = cfg.vehicle === 'bicycle';
           const getLeftSideSign = e => (e.axis === 'h' ? -e.moveDir : e.moveDir);
-          let curSide = isBicycle ? getLeftSideSign(edges[0]) : (Math.random() < 0.5 ? -1 : 1);
+          const ltEdgeIdxSetAll = new Set();
+          leftTurnInnerSpots.forEach(s => {
+            ltEdgeIdxSetAll.add(s.edgeIdx);
+            ltEdgeIdxSetAll.add(s.edgeIdx + 1);
+          });
 
-          for (let i = 0; i < edges.length; i++) {
-            const e = edges[i];
-            const leftSide = getLeftSideSign(e);
+          let runIdx = 0;
+          while (runIdx < edges.length) {
+            let runEnd = runIdx;
+            while (runEnd + 1 < edges.length && edges[runEnd + 1].road === edges[runIdx].road && edges[runEnd + 1].axis === edges[runIdx].axis) {
+              runEnd++;
+            }
+
+            const eFirst = edges[runIdx];
+            const leftSide = getLeftSideSign(eFirst);
+            let curSide;
 
             if (isBicycle) {
-              if (!e.road.hasSidewalk) {
+              if (!eFirst.road.hasSidewalk) {
                 // 歩道がない道路は必ず車道の左側
                 curSide = leftSide;
               } else {
-                // 歩道がある道路：途中横断エッジおよびその直前の同一道路区間は左側から進入
-                const nextSameRoadCross = (i + 1 < edges.length && edges[i + 1].axis === e.axis && edges[i + 1].midCrossPos !== null);
-                if (e.midCrossPos !== null || nextSameRoadCross) {
-                  curSide = leftSide;
-                } else if (i > 0 && edges[i - 1].axis !== e.axis) {
-                  // 曲がって歩道あり道路へ入った場合は左側（車道側0.1m）または右側（歩道上）を選択
-                  curSide = Math.random() < 0.65 ? leftSide : -leftSide;
+                // 歩道がある道路：開始区間・途中横断を含む連続区間・左折内輪差スポットを含む連続区間は最初から左側（車道側0.1m）
+                let runNeedsLeft = (runIdx === 0);
+                for (let k = runIdx; k <= runEnd; k++) {
+                  if (edges[k].midCrossPos !== null || ltEdgeIdxSetAll.has(k)) {
+                    runNeedsLeft = true;
+                    break;
+                  }
                 }
+                curSide = runNeedsLeft ? leftSide : (Math.random() < 0.65 ? leftSide : -leftSide);
               }
-            } else if (i > 0 && edges[i - 1].axis !== e.axis) {
+            } else {
               curSide = Math.random() < 0.5 ? -1 : 1;
             }
 
-            e.startSide = curSide;
-            const shouldCross = (!isBicycle && e.cw !== null) || e.midCrossPos !== null;
-            if (shouldCross && (!isBicycle || e.road.hasSidewalk)) {
-              e.endSide = -curSide;
-              curSide = e.endSide;
-            } else {
-              e.endSide = curSide;
+            for (let k = runIdx; k <= runEnd; k++) {
+              const e = edges[k];
+              e.startSide = curSide;
+              const shouldCross = (!isBicycle && e.cw !== null) || e.midCrossPos !== null;
+              if (shouldCross && (!isBicycle || e.road.hasSidewalk)) {
+                e.endSide = -curSide;
+                curSide = e.endSide;
+              } else {
+                e.endSide = curSide;
+              }
+
+              const startIsLeft = isSideLeftOfRoad(e.axis, e.moveDir, e.startSide);
+              const endIsLeft = isSideLeftOfRoad(e.axis, e.moveDir, e.endSide);
+              const startOff = getEdgeSideOffset(e.road, cfg.vehicle, startIsLeft);
+              const endOff = getEdgeSideOffset(e.road, cfg.vehicle, endIsLeft);
+              e.startLine = e.road.coord + e.startSide * startOff;
+              e.endLine = e.road.coord + e.endSide * endOff;
             }
 
-            const startIsLeft = isSideLeftOfRoad(e.axis, e.moveDir, e.startSide);
-            const endIsLeft = isSideLeftOfRoad(e.axis, e.moveDir, e.endSide);
-            const startOff = getEdgeSideOffset(e.road, cfg.vehicle, startIsLeft);
-            const endOff = getEdgeSideOffset(e.road, cfg.vehicle, endIsLeft);
-            e.startLine = e.road.coord + e.startSide * startOff;
-            e.endLine = e.road.coord + e.endSide * endOff;
+            runIdx = runEnd + 1;
           }
 
           // スタート点（最初のエッジに横断地点があれば手前22m、なければ始点から18m）
@@ -2901,28 +3216,36 @@
           waypoints.push(eLast.axis === 'h' ? { x: goalAlong, z: eLast.endLine } : { x: eLast.endLine, z: goalAlong });
         }
 
-        // 近すぎる重複ウェイポイントを整理
+        // 完全重複点のみ除去（大きな閾値で曲がり角の頂点が欠落して斜め横断になるのを防止）
         const cleanWps = [waypoints[0]];
         for (let i = 1; i < waypoints.length; i++) {
           const prev = cleanWps[cleanWps.length - 1];
-          if (Math.hypot(waypoints[i].x - prev.x, waypoints[i].z - prev.z) > 1.2) {
+          if (Math.hypot(waypoints[i].x - prev.x, waypoints[i].z - prev.z) > 0.05) {
             cleanWps.push(waypoints[i]);
           }
         }
         if (cleanWps.length < 3) return null;
 
-        // 総距離チェック＆全区間が移動可能か検証
+        // 総距離チェック＆全区間が道路軸／直角横断に沿い、折り返しや通行不能箇所がないことを検証
         let totalDist = 0;
         const pRadius = MODES[cfg.vehicle].radius;
+        let prevDirX = 0, prevDirZ = 0, hasPrevDir = false;
         for (let i = 0; i < cleanWps.length - 1; i++) {
           const a = cleanWps[i], b = cleanWps[i + 1];
-          const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+          const sdx = b.x - a.x, sdz = b.z - a.z;
+          // すべての区間が水平または垂直であることを保証（道路の斜め横断を完全防止）
+          if (Math.abs(sdx) > 0.05 && Math.abs(sdz) > 0.05) return null;
+          const segLen = Math.hypot(sdx, sdz);
+          if (segLen < 0.05) continue;
+          const curDirX = sdx / segLen, curDirZ = sdz / segLen;
+          if (hasPrevDir && (prevDirX * curDirX + prevDirZ * curDirZ) < -0.5) return null;
+          prevDirX = curDirX; prevDirZ = curDirZ; hasPrevDir = true;
           totalDist += segLen;
           const samples = Math.max(2, Math.ceil(segLen / 8));
           for (let s = 0; s <= samples; s++) {
             const t = s / samples;
-            const sx = a.x + (b.x - a.x) * t;
-            const sz = a.z + (b.z - a.z) * t;
+            const sx = a.x + sdx * t;
+            const sz = a.z + sdz * t;
             if (!isCircleWalkable(sx, sz, pRadius, cfg.vehicle)) return null;
           }
         }
@@ -3004,6 +3327,81 @@
         const startHeading = Math.atan2(dx0, -dz0);
         const signature = nodes.map(n => n.hi + '_' + n.vi).join('-');
 
+        // 実際に「車道左側を直進して交差点を通過する」スポットのみ leftTurnInnerEvents として確定
+        const leftTurnInnerEvents = [];
+        for (const ls of leftTurnInnerSpots) {
+          const eIn = edges[ls.edgeIdx];
+          const eOut = edges[ls.edgeIdx + 1];
+          if (!isCar) {
+            const inIsLeft = isSideLeftOfRoad(eIn.axis, eIn.moveDir, eIn.endSide);
+            const outIsLeft = isSideLeftOfRoad(eOut.axis, eOut.moveDir, eOut.startSide);
+            if (!inIsLeft || !outIsLeft) continue;
+          }
+          leftTurnInnerEvents.push({
+            ix: ls.ix, iz: ls.iz,
+            moveAxis: ls.moveAxis, moveDir: ls.moveDir,
+            playerRoad: ls.playerRoad, crossRoad: ls.crossRoad,
+            toDir: ls.toDir,
+            perpCoord: eIn.endLine !== undefined ? eIn.endLine : eIn.lineCoord,
+            enabled: false,
+            triggered: false
+          });
+        }
+        if (modeKey === 'intermediate' && leftTurnInnerEvents.length === 0) return null;
+
+        // 中級の横断歩道なし途中横断イベントメタ情報（駐車車両なし／前後駐車あり／左路肩駐車あり）を構築
+        const noParkedCrossEvents = [];
+        const parkedBetweenEvents = [];
+        const parkedSuddenStartEvents = [];
+        if (modeKey === 'intermediate') {
+          edges.forEach((e, idx) => {
+            if (e.midCrossPos === null || !e.midCrossKind) return;
+            if (e.midCrossKind === 'no_parked') {
+              noParkedCrossEvents.push({
+                id: 'np_' + idx,
+                road: e.road,
+                axis: e.axis,
+                moveDir: e.moveDir,
+                crossPos: e.midCrossPos,
+                startSide: e.startSide,
+                enabled: false,
+                approachedFromLeft: false,
+                checkedRear: false,
+                triggered: false
+              });
+            } else if (e.midCrossKind === 'parked_between') {
+              parkedBetweenEvents.push({
+                id: 'pb_' + idx,
+                parkedTag: 'mid_parked_between_' + idx,
+                road: e.road,
+                axis: e.axis,
+                moveDir: e.moveDir,
+                crossPos: e.midCrossPos,
+                startSide: e.startSide,
+                enabled: false,
+                triggered: false,
+                cleared: false,
+                parkedCars: []
+              });
+            } else if (e.midCrossKind === 'parked_sudden_start') {
+              parkedSuddenStartEvents.push({
+                id: 'ps_' + idx,
+                parkedTag: 'mid_parked_sudden_' + idx,
+                road: e.road,
+                axis: e.axis,
+                moveDir: e.moveDir,
+                crossPos: e.midCrossPos,
+                startSide: e.startSide,
+                enabled: false,
+                armed: false,
+                startDelayTimer: 0,
+                triggered: false,
+                parkedCar: null
+              });
+            }
+          });
+        }
+
         return {
           waypoints: cleanWps,
           startHeading,
@@ -3013,6 +3411,10 @@
             cwEventInfo,
             redLightEvents,
             blindCrossEvents,
+            leftTurnInnerEvents,
+            noParkedCrossEvents,
+            parkedBetweenEvents,
+            parkedSuddenStartEvents,
             ballEventInfo
           }
         };
@@ -3022,8 +3424,8 @@
       function searchDynamicCourse(modeKey) {
         const cfg = GAME_MODE_CONFIG[modeKey];
         const isCar = cfg.vehicle === 'car';
-        const minEdges = modeKey === 'beginner' ? 4 : modeKey === 'expert' ? 4 : 5;
-        const maxEdges = modeKey === 'beginner' ? 5 : modeKey === 'expert' ? 7 : 8;
+        const minEdges = modeKey === 'beginner' ? 4 : modeKey === 'expert' ? 4 : modeKey === 'intermediate' ? 6 : 5;
+        const maxEdges = modeKey === 'beginner' ? 5 : modeKey === 'expert' ? 7 : modeKey === 'intermediate' ? 9 : 8;
         const dirs = [
           { dhi: -1, dvi: 0 }, { dhi: 1, dvi: 0 },
           { dhi: 0, dvi: -1 }, { dhi: 0, dvi: 1 }
@@ -3052,7 +3454,7 @@
         });
 
         const candidates = [];
-        const maxAttempts = 650;
+        const maxAttempts = modeKey === 'intermediate' ? 950 : 650;
 
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           const targetEdges = minEdges + Math.floor(Math.random() * (maxEdges - minEdges + 1));
@@ -3095,6 +3497,7 @@
               const cw = findMidblockCrosswalkOnEdge(cur, { hi: nhi, vi: nvi });
               if ((modeKey === 'beginner' || modeKey === 'advanced') && cw) w += 5.0;
               if (modeKey === 'intermediate' && road.type === ROAD_TYPE.ONEWAY && road.dir !== moveDir) w += 4.5;
+              if (modeKey === 'intermediate' && road.hasSidewalk && (road.type === ROAD_TYPE.COLLECTOR || road.type === ROAD_TYPE.ARTERIAL)) w += 2.2;
               const ipNext = getIntersectionProps(nhi, nvi);
               if (ipNext.hasSignal) w += 2.0;
               if (prev) {
@@ -3142,8 +3545,8 @@
         if (!result) {
           const fallbackNodes = {
             beginner:     [{ hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 4, vi: 5 }, { hi: 5, vi: 5 }, { hi: 5, vi: 4 }],
-            intermediate: [{ hi: 5, vi: 1 }, { hi: 5, vi: 2 }, { hi: 4, vi: 2 }, { hi: 4, vi: 1 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }],
-            advanced:     [{ hi: 5, vi: 0 }, { hi: 5, vi: 1 }, { hi: 4, vi: 1 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }],
+            intermediate: [{ hi: 1, vi: 5 }, { hi: 1, vi: 6 }, { hi: 2, vi: 6 }, { hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 3, vi: 4 }, { hi: 4, vi: 4 }, { hi: 4, vi: 3 }, { hi: 5, vi: 3 }, { hi: 6, vi: 3 }],
+            advanced:     [{ hi: 5, vi: 0 }, { hi: 5, vi: 1 }, { hi: 4, vi: 1 }, { hi: 3, vi: 1 }, { hi: 3, vi: 2 }, { hi: 3, vi: 3 }, { hi: 2, vi: 3 }],
             expert:       [{ hi: 2, vi: 4 }, { hi: 2, vi: 5 }, { hi: 3, vi: 5 }, { hi: 3, vi: 6 }, { hi: 2, vi: 6 }, { hi: 1, vi: 6 }, { hi: 0, vi: 6 }]
           }[modeKey];
           result = buildCourseFromGridNodes(modeKey, fallbackNodes);
@@ -3402,8 +3805,26 @@
         midBlindNoStop: false,
         midBlindStop: false,
         midOnewayOppStop: false,
+        midLaneCrossRearCar: false,
+        midTruckLeftTurnInner: false,
+        midSidewalkSlip: false,
+        midParkedBetweenCross: false,
+        midParkedSuddenStart: false,
         expBlindNoStop: false,
         expBlindStop: false
+      };
+
+      // 中級イベント1用：2車線以上道路での道路左側走行状態の追跡
+      const bikeLeftRoadState = {
+        road: null,
+        moveDir: 0,
+        lastSeenTime: 0,
+        cooldown: 0
+      };
+
+      // 中級イベント3用：歩道乗り上げ判定の連続発火防止
+      const sidewalkSlipState = {
+        cooldown: 0
       };
       const triggeredEvents = {
         begBlindCross: false,
@@ -3473,6 +3894,11 @@
         crosswalkApproachState.approachDir = -1;
         crosswalkApproachState.sideSign = -1;
         crosswalkApproachState.isLeftSidewalk = false;
+        bikeLeftRoadState.road = null;
+        bikeLeftRoadState.moveDir = 0;
+        bikeLeftRoadState.lastSeenTime = 0;
+        bikeLeftRoadState.cooldown = 0;
+        sidewalkSlipState.cooldown = 0;
         questBannerEl.classList.add('hidden');
       }
 
@@ -3488,32 +3914,96 @@
         return false;
       }
 
-      // イベント専用AI車両スポーン共通関数（既存AI車両との重なり防止・車線遵守・一方通行遵守・信号遵守・寿命自動除去）
-      function spawnEventVehicle({ specIdx = 1, color = null, road, dir, lane = 0, pos, speed, crashMessage, maxLife = 12, brakeAtPos = null, ignoreSignals = false }) {
+      // 駐車中のイベント用AI車両の横位置を算出（perpCoord / lateralOffset 明示指定、または路肩寄り／車線中央）
+      function getParkedVehiclePerpCoord(road, dir, lane, spec, curbAlign = true, lateralOffset = null, perpCoord = null) {
+        if (perpCoord !== null && perpCoord !== undefined) return perpCoord;
+        if (lateralOffset !== null && lateralOffset !== undefined) return road.coord + lateralOffset;
+        if (!curbAlign || (road.type === ROAD_TYPE.ARTERIAL && lane === 1)) {
+          return getLaneCoord(road, dir, lane);
+        }
+        const leftSign = road.axis === 'h' ? -dir : dir;
+        const curbDist = Math.max(0, road.width / 2 - spec.w / 2 - 0.30);
+        return road.coord + leftSign * curbDist;
+      }
+
+      // イベントエンティティを明示的に消去（イベント成功後の駐車車両消去用）
+      function despawnEventEntity(entOrId) {
+        const targetId = typeof entOrId === 'string' ? entOrId : (entOrId && entOrId.id);
+        if (!targetId) return false;
+        for (let i = eventEntities.length - 1; i >= 0; i--) {
+          if (eventEntities[i].id === targetId) {
+            if (eventEntities[i].mesh) scene.remove(eventEntities[i].mesh);
+            eventEntities.splice(i, 1);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      // 指定イベントタグを持つイベント用AI車両を一括消去（イベント成功後の後片付け用）
+      function despawnEventEntitiesByTag(eventTag) {
+        if (!eventTag) return 0;
+        let removed = 0;
+        for (let i = eventEntities.length - 1; i >= 0; i--) {
+          if (eventEntities[i].eventTag === eventTag) {
+            if (eventEntities[i].mesh) scene.remove(eventEntities[i].mesh);
+            eventEntities.splice(i, 1);
+            removed++;
+          }
+        }
+        return removed;
+      }
+
+      // 駐車中のイベント用AI車両を特定条件達成時に動き出させる（動き出した後は既存イベント車両と同じ寿命で管理）
+      function startParkedEventVehicle(entOrId, speedOverride = null, initialSpeed = null) {
+        const ent = typeof entOrId === 'string'
+          ? eventEntities.find(e => e.id === entOrId)
+          : entOrId;
+        if (!ent || !ent.isParked) return false;
+        ent.startMoving(speedOverride, initialSpeed);
+        return true;
+      }
+
+      // イベント専用AI車両スポーン共通関数（走行車両・駐車車両両対応／重なり防止・車線遵守・信号遵守・駐車車両追い越し・寿命管理）
+      function spawnEventVehicle({
+        specIdx = 1,
+        color = null,
+        road,
+        dir,
+        lane = 0,
+        pos,
+        speed = null,
+        crashMessage = '周囲の車の動きをよく確認してから進みましょう。',
+        maxLife = 12,
+        brakeAtPos = null,
+        ignoreSignals = false,
+        leftTurnPlan = null,
+        forceSpawn = false,
+        isParked = false,
+        canStartMoving = false,
+        startCondition = null,
+        moveSpeed = null,
+        curbAlign = true,
+        lateralOffset = null,
+        perpCoord = null,
+        eventTag = null,
+        crashOnParkedContact = false
+      }) {
         const spec = CAR_SPECS[specIdx];
         const halfW = spec.w / 2;
         const halfL = spec.l / 2;
-        const laneC = getLaneCoord(road, dir, lane);
+        const laneC = isParked
+          ? getParkedVehiclePerpCoord(road, dir, lane, spec, curbAlign, lateralOffset, perpCoord)
+          : getLaneCoord(road, dir, lane);
 
-        // スポーン位置が既存AI車両や他イベント車両と重なる場合、進行方向後方へずらして空き位置を探す
+        // 駐車車両は指定配置位置にそのまま停止配置（forceSpawn扱い）。走行車両は既存AI車両との重なりを回避
         let safePos = Math.max(road.min + 3.5, Math.min(road.max - 3.5, pos));
-        const stepShift = spec.l + 3.8;
-        let foundSafe = false;
-        for (let attempt = 0; attempt < 7; attempt++) {
-          const candPos = safePos - dir * attempt * stepShift;
-          if (candPos < road.min + 3.0 || candPos > road.max - 3.0) break;
-          const cx = road.axis === 'h' ? candPos : laneC;
-          const cz = road.axis === 'h' ? laneC : candPos;
-          if (!hasVehicleOverlapAt(cx, cz, halfW, halfL, null, 1.4)) {
-            safePos = candPos;
-            foundSafe = true;
-            break;
-          }
-        }
-        // 後方に空きがなければ前方側も探索、それでも重なる場合はスポーン自体をスキップして重なりを防止
-        if (!foundSafe) {
-          for (let attempt = 1; attempt <= 3; attempt++) {
-            const candPos = safePos + dir * attempt * stepShift;
+        const shouldForcePlace = forceSpawn || isParked;
+        if (!isParked) {
+          const stepShift = spec.l + 3.8;
+          let foundSafe = false;
+          for (let attempt = 0; attempt < 7; attempt++) {
+            const candPos = safePos - dir * attempt * stepShift;
             if (candPos < road.min + 3.0 || candPos > road.max - 3.0) break;
             const cx = road.axis === 'h' ? candPos : laneC;
             const cz = road.axis === 'h' ? laneC : candPos;
@@ -3523,8 +4013,27 @@
               break;
             }
           }
+          if (!foundSafe) {
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              const candPos = safePos + dir * attempt * stepShift;
+              if (candPos < road.min + 3.0 || candPos > road.max - 3.0) break;
+              const cx = road.axis === 'h' ? candPos : laneC;
+              const cz = road.axis === 'h' ? laneC : candPos;
+              if (!hasVehicleOverlapAt(cx, cz, halfW, halfL, null, 1.4)) {
+                safePos = candPos;
+                foundSafe = true;
+                break;
+              }
+            }
+          }
+          if (!foundSafe) {
+            if (shouldForcePlace) {
+              safePos = Math.max(road.min + 3.5, Math.min(road.max - 3.5, pos));
+            } else {
+              return null;
+            }
+          }
         }
-        if (!foundSafe) return null;
 
         const { group, leftBlinkerMat, rightBlinkerMat } = createVehicleMesh(spec, color);
         const x = road.axis === 'h' ? safePos : laneC;
@@ -3534,30 +4043,213 @@
         group.rotation.y = yaw;
         scene.add(group);
 
+        const resolvedMoveSpeed = moveSpeed !== null ? moveSpeed : (speed !== null ? speed : spec.maxSpeed);
+        const initialSpeed = isParked ? 0 : resolvedMoveSpeed;
+        // 動き出す旨が記載されていない駐車車両は寿命無制限（イベント成功後に明示消去）
+        // 特定条件を満たすと動き出す駐車車両は既存イベント用AI車両と同じ寿命（maxLife）を使用
+        const effectiveMaxLife = (isParked && !canStartMoving) ? Infinity : maxLife;
+
+        const initFx = Math.sin(yaw), initFz = Math.cos(yaw), initWb = spec.wheelbase;
         const ent = {
           id: 'ev_' + (++eventEntitySeq),
           type: 'event_vehicle',
+          eventTag,
           spec, road, dir, lane, pos: safePos,
           x, z, yaw,
-          speed,
-          baseSpeed: speed,
+          frontX: x + initFx * (initWb / 2),
+          frontZ: z + initFz * (initWb / 2),
+          rearX: x - initFx * (initWb / 2),
+          rearZ: z - initFz * (initWb / 2),
+          speed: initialSpeed,
+          baseSpeed: resolvedMoveSpeed,
+          maxSpeed: resolvedMoveSpeed,
           halfW,
           halfL,
           collidable: true,
           crashMessage,
+          crashOnParkedContact,
           mesh: group,
           leftBlinkerMat, rightBlinkerMat,
-          life: 0, maxLife,
+          life: 0,
+          maxLife: effectiveMaxLife,
+          shouldDespawn: false,
           brakeAtPos,
           ignoreSignals,
+          forceSpawn,
+          isParked,
+          canStartMoving,
+          startCondition,
+          curPerpCoord: laneC,
+          state: 'straight',
+          leftTurnPlan,
+          turnData: null,
+          overtake: null,
+          blinker: isParked ? 'hazard' : 'none',
+          despawn() {
+            this.shouldDespawn = true;
+          },
+          startMoving(speedOverride = null, initialSpeed = null) {
+            if (!this.isParked) return;
+            this.isParked = false;
+            this.canStartMoving = true;
+            this.blinker = 'none';
+            this.life = 0;
+            if (!Number.isFinite(this.maxLife)) this.maxLife = maxLife;
+            if (speedOverride !== null) {
+              this.baseSpeed = speedOverride;
+              this.maxSpeed = speedOverride;
+            }
+            if (initialSpeed !== null) {
+              this.speed = initialSpeed;
+            }
+          },
           update(dt) {
+            const blinkOn = Math.floor(signalClock * 3.2) % 2 === 0;
+
+            // 駐車中状態：停止を維持し左右ウィンカー（ハザード）を点滅。発進条件を満たした場合は走行へ移行
+            if (this.isParked) {
+              this.speed = 0;
+              this.blinker = 'hazard';
+              if (this.canStartMoving && typeof this.startCondition === 'function' && this.startCondition(this, dt)) {
+                this.startMoving();
+              } else {
+                this.mesh.position.set(this.x, 0, this.z);
+                this.mesh.rotation.y = this.yaw;
+                applyBlinkerVisuals(this, blinkOn);
+                return;
+              }
+            }
+
+            // 既存AI車両と全く同じ左折旋回処理（startNPCTurn + 3次ベジェ曲線 + 後輪追従による内輪差）
+            if (this.state === 'turning' && this.turnData) {
+              this.life += dt;
+              const td = this.turnData;
+              const targetSpd = Math.min(this.baseSpeed, 4.8);
+              if (this.speed < targetSpd) this.speed = Math.min(targetSpd, this.speed + 5.0 * dt);
+              else this.speed = Math.max(targetSpd, this.speed - 11.0 * dt);
+
+              const stepDist = this.speed * dt;
+              if (stepDist > 0.0001) {
+                if (td.phase === 'curve') {
+                  td.t += stepDist / td.arcLen;
+                  if (td.t >= 1.0) {
+                    const ov = (td.t - 1.0) * td.arcLen;
+                    td.t = 1.0; td.phase = 'align'; td.alignDist = ov;
+                    this.frontX = td.p3.x + td.tDirX * ov;
+                    this.frontZ = td.p3.z + td.tDirZ * ov;
+                  } else {
+                    const tt = td.t, u = 1 - tt;
+                    this.frontX = u*u*u*td.p0.x + 3*u*u*tt*td.p1.x + 3*u*tt*tt*td.p2.x + tt*tt*tt*td.p3.x;
+                    this.frontZ = u*u*u*td.p0.z + 3*u*u*tt*td.p1.z + 3*u*tt*tt*td.p2.z + tt*tt*tt*td.p3.z;
+                  }
+                } else {
+                  td.alignDist += stepDist;
+                  this.frontX = td.p3.x + td.tDirX * td.alignDist;
+                  this.frontZ = td.p3.z + td.tDirZ * td.alignDist;
+                }
+                const wb = this.spec.wheelbase;
+                const vdx = this.frontX - this.rearX, vdz = this.frontZ - this.rearZ, vlen = Math.hypot(vdx, vdz) || 1;
+                this.rearX = this.frontX - (vdx / vlen) * wb;
+                this.rearZ = this.frontZ - (vdz / vlen) * wb;
+                this.x = (this.frontX + this.rearX) / 2;
+                this.z = (this.frontZ + this.rearZ) / 2;
+                this.yaw = Math.atan2(this.frontX - this.rearX, this.frontZ - this.rearZ);
+
+                if (td.phase === 'align') {
+                  let yd = td.targetYaw - this.yaw;
+                  while (yd > Math.PI) yd -= Math.PI * 2;
+                  while (yd < -Math.PI) yd += Math.PI * 2;
+                  const latErr = td.toRoad.axis === 'h' ? Math.abs(this.z - td.targetLaneC) : Math.abs(this.x - td.targetLaneC);
+                  if ((Math.abs(yd) < 0.035 && latErr < 0.08) || td.alignDist > wb * 2.2) {
+                    this.road = td.toRoad; this.dir = td.toDir; this.lane = td.toLane;
+                    this.pos = td.toRoad.axis === 'h' ? this.x : this.z;
+                    this.curPerpCoord = td.targetLaneC;
+                    this.yaw = td.targetYaw; this.state = 'straight'; this.leftTurnPlan = null; this.turnData = null; this.blinker = 'none';
+                  }
+                }
+              }
+              this.mesh.position.set(this.x, 0, this.z);
+              this.mesh.rotation.y = this.yaw;
+              applyBlinkerVisuals(this, blinkOn);
+              return;
+            }
+
             let desiredSpeed = this.baseSpeed;
             let waitingAtSignal = false;
+            let waitingToOvertake = false;
 
             if (this.brakeAtPos !== null) {
               const distToPt = (this.brakeAtPos - this.pos) * this.dir;
               if (distToPt < 14 && distToPt > -4) {
                 desiredSpeed = Math.max(5.5, this.speed - 4.5 * dt);
+              }
+            }
+
+            // 動いているイベント用AI車両も、対向車がいないことを確認して駐車中のイベント用AI車両を追い越す
+            if (!this.forceSpawn && !this.leftTurnPlan) {
+              if (!this.overtake) {
+                const blk = findBlockingParkedVehicle(this);
+                if (blk) {
+                  if (isOvertakePathClear(this, blk.target, blk.passPerp)) {
+                    const basePerp = getLaneCoord(this.road, this.dir, this.lane);
+                    this.overtake = {
+                      targetId: blk.target.id,
+                      target: blk.target,
+                      basePerp,
+                      passPerp: blk.passPerp,
+                      curPerp: this.road.axis === 'h' ? this.z : this.x,
+                      phase: 'shift_out'
+                    };
+                  } else {
+                    const waitGap = this.halfL + blk.target.halfL + 4.5;
+                    if (blk.fwdDist <= waitGap) {
+                      desiredSpeed = 0;
+                      this.speed = 0;
+                      waitingToOvertake = true;
+                    } else if (blk.fwdDist < waitGap + 10.0) {
+                      desiredSpeed = Math.min(desiredSpeed, this.baseSpeed * ((blk.fwdDist - waitGap) / 10.0));
+                      waitingToOvertake = true;
+                    }
+                  }
+                }
+              } else {
+                const ot = this.overtake;
+                const targetAlive = ot.target && !ot.target.shouldDespawn && ot.target.isParked && eventEntities.includes(ot.target);
+                if (!targetAlive) {
+                  ot.phase = 'shift_back';
+                } else {
+                  const tAlong = this.road.axis === 'h' ? ot.target.x : ot.target.z;
+                  const fwdToParked = (tAlong - this.pos) * this.dir;
+                  const gapToRear = fwdToParked - (this.halfL + ot.target.halfL);
+                  if (ot.phase === 'shift_out') {
+                    desiredSpeed = Math.min(desiredSpeed, gapToRear > 2.5 ? 6.2 : 2.4);
+                  } else if (ot.phase === 'passing') {
+                    desiredSpeed = Math.min(desiredSpeed, 7.8);
+                    if ((this.pos - tAlong) * this.dir >= ot.target.halfL + this.halfL + 2.8) {
+                      ot.phase = 'shift_back';
+                    }
+                  } else if (ot.phase === 'shift_back') {
+                    desiredSpeed = Math.min(desiredSpeed, 7.5);
+                  }
+                }
+              }
+            }
+
+            // 左折予約がある場合は既存AI車両と同じく交差点19m手前から左ウインカー点滅・6m手前から5.2m/s減速・turnStartDistで左折開始
+            if (this.leftTurnPlan) {
+              const ltp = this.leftTurnPlan;
+              const minDist = (ltp.toRoad.coord - this.pos) * this.dir;
+              const turnStartDist = ltp.toRoad.width / 2 + 1.4 + this.spec.wheelbase * 0.5;
+              this.blinker = (minDist > 0 && minDist < 19) ? 'left' : 'none';
+              if (minDist > 0 && minDist < turnStartDist + 6.0) {
+                desiredSpeed = Math.min(desiredSpeed, 5.2);
+              }
+              if (minDist > 0 && minDist <= turnStartDist) {
+                startNPCTurn(this, ltp.toRoad, { type: 'left', crossRoad: ltp.toRoad, newDir: ltp.toDir, newLane: ltp.toLane || 0 });
+                this.mesh.position.set(this.x, 0, this.z);
+                this.mesh.rotation.y = this.yaw;
+                applyBlinkerVisuals(this, blinkOn);
+                return;
               }
             }
 
@@ -3597,15 +4289,16 @@
               }
             }
 
-            // 信号待ち中は寿命進行を緩やかにして停止中に突然消えないようにする
-            this.life += waitingAtSignal ? dt * 0.25 : dt;
+            // 信号待ち・追い越し待機中は寿命進行を緩やかにして停止中に突然消えないようにする
+            this.life += (waitingAtSignal || waitingToOvertake) ? dt * 0.25 : dt;
 
             // 走行中も既存AI車両・他のイベント車両と重ならないよう前方車間距離を維持（プレイヤーには停止しない）
             const fwdX = Math.sin(this.yaw), fwdZ = Math.cos(this.yaw);
             const allOthers = frameAllVehicles.length > 0 ? frameAllVehicles : npcCars;
-            for (let oi = 0; oi < allOthers.length; oi++) {
+            if (!this.forceSpawn) for (let oi = 0; oi < allOthers.length; oi++) {
               const other = allOthers[oi];
               if (other.id === this.id) continue;
+              if (this.overtake && other.id === this.overtake.targetId) continue;
               const dx = other.x - this.x, dz = other.z - this.z;
               const dist = Math.hypot(dx, dz);
               const minGap = this.halfL + other.halfL + 1.2;
@@ -3631,39 +4324,113 @@
             if (this.speed < desiredSpeed) this.speed = Math.min(desiredSpeed, this.speed + 6.5 * dt);
             else this.speed = Math.max(desiredSpeed, this.speed - 14.0 * dt);
 
+            const prevX = this.x, prevZ = this.z;
             const nextPos = this.pos + this.dir * this.speed * dt;
-            const lc = getLaneCoord(this.road, this.dir, this.lane);
-            const nx = this.road.axis === 'h' ? nextPos : lc;
-            const nz = this.road.axis === 'h' ? lc : nextPos;
+            const targetBaseLaneC = getLaneCoord(this.road, this.dir, this.lane);
+            let nextPerp = this.curPerpCoord;
 
-            // 万が一の車体めり込みを最終ガード（他車両と重なる場合はその場で停止）
+            if (this.overtake) {
+              const ot = this.overtake;
+              if (ot.phase === 'shift_out') {
+                this.blinker = 'right';
+                const latSpd = Math.max(3.0, this.speed * 0.65);
+                const diff = ot.passPerp - ot.curPerp;
+                ot.curPerp += Math.sign(diff) * Math.min(Math.abs(diff), latSpd * dt);
+                if (Math.abs(ot.passPerp - ot.curPerp) < 0.04) {
+                  ot.curPerp = ot.passPerp;
+                  ot.phase = 'passing';
+                }
+              } else if (ot.phase === 'passing') {
+                this.blinker = 'none';
+              } else if (ot.phase === 'shift_back') {
+                this.blinker = 'left';
+                const latSpd = Math.max(2.4, this.speed * 0.45);
+                const diff = ot.basePerp - ot.curPerp;
+                ot.curPerp += Math.sign(diff) * Math.min(Math.abs(diff), latSpd * dt);
+                if (Math.abs(ot.basePerp - ot.curPerp) < 0.04) {
+                  ot.curPerp = ot.basePerp;
+                  this.overtake = null;
+                  this.blinker = 'none';
+                }
+              }
+              nextPerp = ot.curPerp;
+            } else if (Math.abs(nextPerp - targetBaseLaneC) > 0.03) {
+              // 路肩駐車位置から発進した直後は通常車線中央へ滑らかに合流
+              const mergeDiff = targetBaseLaneC - nextPerp;
+              const mergeSpd = Math.max(2.2, this.speed * 0.4);
+              nextPerp += Math.sign(mergeDiff) * Math.min(Math.abs(mergeDiff), mergeSpd * dt);
+              if (Math.abs(targetBaseLaneC - nextPerp) < 0.03) nextPerp = targetBaseLaneC;
+            } else {
+              nextPerp = targetBaseLaneC;
+            }
+
+            const nx = this.road.axis === 'h' ? nextPos : nextPerp;
+            const nz = this.road.axis === 'h' ? nextPerp : nextPos;
+
+            // 万が一の車体めり込みを最終ガード（他車両と重なる場合はその場で停止。転倒通過用など forceSpawn 時は通過優先）
             let blockedByOverlap = false;
-            for (const other of allOthers) {
-              if (other.id === this.id) continue;
-              if (getEntityToPointSurfaceDist(other, nx, nz) < Math.min(this.halfW, this.halfL) + 0.25) {
-                blockedByOverlap = true;
-                break;
+            if (!this.forceSpawn) {
+              for (const other of allOthers) {
+                if (other.id === this.id) continue;
+                if (this.overtake && other.id === this.overtake.targetId) continue;
+                if (getEntityToPointSurfaceDist(other, nx, nz) < Math.min(this.halfW, this.halfL) + 0.25) {
+                  blockedByOverlap = true;
+                  break;
+                }
               }
             }
             if (!blockedByOverlap) {
               this.pos = nextPos;
+              this.curPerpCoord = nextPerp;
               this.x = nx;
               this.z = nz;
             } else {
               this.speed = 0;
             }
 
-            this.yaw = this.road.axis === 'h' ? (this.dir === 1 ? Math.PI / 2 : -Math.PI / 2) : (this.dir === 1 ? 0 : Math.PI);
+            const moveDx = this.x - prevX, moveDz = this.z - prevZ;
+            const baseYaw = this.road.axis === 'h' ? (this.dir === 1 ? Math.PI / 2 : -Math.PI / 2) : (this.dir === 1 ? 0 : Math.PI);
+            this.yaw = ((this.overtake || Math.abs(this.curPerpCoord - targetBaseLaneC) > 0.05) && Math.hypot(moveDx, moveDz) > 0.005)
+              ? Math.atan2(moveDx, moveDz)
+              : baseYaw;
+            const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), wb = this.spec.wheelbase;
+            this.frontX = this.x + fx * (wb / 2);
+            this.frontZ = this.z + fz * (wb / 2);
+            this.rearX = this.x - fx * (wb / 2);
+            this.rearZ = this.z - fz * (wb / 2);
 
             if (this.pos > this.road.max - 2 || this.pos < this.road.min + 2) {
-              this.life = this.maxLife;
+              this.shouldDespawn = true;
             }
             this.mesh.position.set(this.x, 0, this.z);
             this.mesh.rotation.y = this.yaw;
+            applyBlinkerVisuals(this, blinkOn);
           }
         };
         eventEntities.push(ent);
         return ent;
+      }
+
+      // 駐車中のイベント用AI車両スポーン関数
+      // ・指定位置に停止し、左右ウィンカー（ハザード）を点滅
+      // ・canStartMoving === false: 寿命無制限（イベント成功後に despawnEventEntity / despawnEventEntitiesByTag で消去）
+      // ・canStartMoving === true : 条件達成で発進し、既存イベント用AI車両と同じ寿命（maxLife）で自動消去
+      function spawnParkedEventVehicle(options) {
+        return spawnEventVehicle({
+          specIdx: 1,
+          color: null,
+          lane: 0,
+          curbAlign: true,
+          canStartMoving: false,
+          startCondition: null,
+          moveSpeed: null,
+          maxLife: 12,
+          crashMessage: '駐車中の車の近くを通るときは、周囲の安全を確認しましょう。',
+          ...options,
+          isParked: true,
+          speed: 0,
+          forceSpawn: true
+        });
       }
 
       function setupModeEvents(modeKey) {
@@ -3675,6 +4442,11 @@
         activeEventFlags.midBlindNoStop = false;
         activeEventFlags.midBlindStop = false;
         activeEventFlags.midOnewayOppStop = false;
+        activeEventFlags.midLaneCrossRearCar = false;
+        activeEventFlags.midTruckLeftTurnInner = false;
+        activeEventFlags.midSidewalkSlip = false;
+        activeEventFlags.midParkedBetweenCross = false;
+        activeEventFlags.midParkedSuddenStart = false;
         activeEventFlags.expBlindNoStop = false;
         activeEventFlags.expBlindStop = false;
         triggeredEvents.begBlindCross = false;
@@ -3718,6 +4490,100 @@
             activeEventFlags.midBlindNoStop = rollEventProb(100);
             activeEventFlags.midBlindStop = rollEventProb(100);
             activeEventFlags.midOnewayOppStop = rollEventProb(100);
+            activeEventFlags.midLaneCrossRearCar = rollEventProb(100);
+            activeEventFlags.midTruckLeftTurnInner = rollEventProb(100);
+            // 歩道乗り上げ10°以下イベントは乗り上げ試行時にデフォルト10%（オプションON時は100%）で判定するため監視を有効化
+            activeEventFlags.midSidewalkSlip = true;
+            activeEventFlags.midParkedBetweenCross = rollEventProb(100);
+            activeEventFlags.midParkedSuddenStart = rollEventProb(100);
+
+            // 駐車車両なしの途中横断イベント（横断歩道なし・前後駐車車両なし箇所限定）
+            if (meta.noParkedCrossEvents) {
+              meta.noParkedCrossEvents.forEach(np => {
+                np.enabled = activeEventFlags.midLaneCrossRearCar;
+                np.approachedFromLeft = false;
+                np.checkedRear = false;
+                np.triggered = false;
+              });
+            }
+
+            // 新イベント1：2車線道路横断箇所の前後に駐車中のイベント用AI車両（動かない→イベント成功後消去）を配置
+            if (meta.parkedBetweenEvents) {
+              const sedanSpec = CAR_SPECS[1];
+              const sedanHalfW = sedanSpec.w / 2;
+              const sedanHalfL = sedanSpec.l / 2;
+              meta.parkedBetweenEvents.forEach(pb => {
+                pb.triggered = false;
+                pb.cleared = false;
+                pb.parkedCars = [];
+                pb.enabled = activeEventFlags.midParkedBetweenCross;
+                if (!pb.enabled) return;
+
+                const leftSign = pb.axis === 'h' ? -pb.moveDir : pb.moveDir;
+                // 自転車の左側ガイド(width/2 - 0.1)を塞がずに路肩側へ駐車（隙間0.30m確保）
+                const parkedPerp = pb.road.coord + leftSign * (pb.road.width / 2 - 0.95 - sedanHalfW);
+                const rearPos = pb.crossPos - pb.moveDir * (1.75 + sedanHalfL);
+                const frontPos = pb.crossPos + pb.moveDir * (1.75 + sedanHalfL);
+
+                const rearCar = spawnParkedEventVehicle({
+                  specIdx: 1, color: 0xe2e8f0,
+                  road: pb.road, dir: pb.moveDir, lane: 0,
+                  pos: rearPos, perpCoord: parkedPerp,
+                  canStartMoving: false,
+                  eventTag: pb.parkedTag,
+                  crashMessage: '停止車両のそばを通るときは周りに気を付けましょう。'
+                });
+                const frontCar = spawnParkedEventVehicle({
+                  specIdx: 2, color: 0xffffff,
+                  road: pb.road, dir: pb.moveDir, lane: 0,
+                  pos: frontPos, perpCoord: parkedPerp,
+                  canStartMoving: false,
+                  eventTag: pb.parkedTag,
+                  crashMessage: '停止車両のそばを通るときは周りに気を付けましょう。'
+                });
+                if (rearCar) pb.parkedCars.push(rearCar);
+                if (frontCar) pb.parkedCars.push(frontCar);
+              });
+            }
+
+            // 新イベント2：2車線以上道路の左路肩に駐車中の大型車（条件達成から0.5秒後に突然発進→既存イベント車両と同じ寿命）を配置
+            if (meta.parkedSuddenStartEvents) {
+              const truckSpec = CAR_SPECS[3];
+              const truckHalfW = truckSpec.w / 2;
+              const truckHalfL = truckSpec.l / 2;
+              meta.parkedSuddenStartEvents.forEach(ps => {
+                ps.armed = false;
+                ps.startDelayTimer = 0;
+                ps.triggered = false;
+                ps.parkedCar = null;
+                ps.enabled = activeEventFlags.midParkedSuddenStart;
+                if (!ps.enabled) return;
+
+                const leftSign = ps.axis === 'h' ? -ps.moveDir : ps.moveDir;
+                const parkedPerp = ps.road.coord + leftSign * (ps.road.width / 2 - 0.95 - truckHalfW);
+                const parkedPos = ps.crossPos - ps.moveDir * (1.4 + truckHalfL);
+
+                ps.parkedCar = spawnParkedEventVehicle({
+                  specIdx: 3, color: 0xf1f5f9,
+                  road: ps.road, dir: ps.moveDir, lane: 0,
+                  pos: parkedPos, perpCoord: parkedPerp,
+                  canStartMoving: true,
+                  moveSpeed: 9.0,
+                  maxLife: 12,
+                  eventTag: ps.parkedTag,
+                  crashMessage: '駐車車両の前を通るときはドライバーがこっちを認識しているか確認しましょう。'
+                });
+              });
+            }
+
+            if (meta.leftTurnInnerEvents) {
+              meta.leftTurnInnerEvents.forEach((lt, idx) => {
+                lt.triggered = false;
+                lt.enabled = idx === 0
+                  ? activeEventFlags.midTruckLeftTurnInner
+                  : (activeEventFlags.midTruckLeftTurnInner && rollEventProb(75));
+              });
+            }
             const seenCount = { none: 0, player_side: 0, opposite_oneway: 0 };
             meta.blindCrossEvents.forEach(bc => {
               const kind = bc.stopSignKind || 'none';
@@ -3829,7 +4695,7 @@
         for (let i = eventEntities.length - 1; i >= 0; i--) {
           const e = eventEntities[i];
           e.update(dt);
-          if (e.life >= e.maxLife) {
+          if (e.shouldDespawn || (Number.isFinite(e.maxLife) && e.life >= e.maxLife)) {
             if (e.mesh) scene.remove(e.mesh);
             eventEntities.splice(i, 1);
           }
@@ -4005,6 +4871,204 @@
               });
               if (spawned) {
                 bc.triggered = true;
+              }
+            }
+          }
+        }
+
+        // 中級モード固有イベント（自転車）：
+        // 1. 2車線以上の道路で道路左側を走行中、道路反対側に移動しようとすると後ろから車が来る（デフォルト100%）
+        // 2. 車道の左側を走行しながら交差点を真っ直ぐ進むとき、右から大型車が左折してきて後輪と接触（デフォルト100%）
+        if (gameState.modeKey === 'intermediate' && player.mode === 'bicycle' && !player.fallen) {
+          if (bikeLeftRoadState.cooldown > 0) {
+            bikeLeftRoadState.cooldown = Math.max(0, bikeLeftRoadState.cooldown - dt);
+          }
+
+          // 1. 横断歩道なし途中横断（前後に駐車車両なし）での道路反対側移動検知（デフォルト100%）
+          //    プレイヤーが横断前に後方を確認した場合はイベント用AI車両を出現させない
+          if (activeEventFlags.midLaneCrossRearCar && courseState.meta && courseState.meta.noParkedCrossEvents) {
+            const pFwdX = Math.sin(player.heading);
+            const pFwdZ = -Math.cos(player.heading);
+            const camHeading = player.heading - player.lookYawOffset;
+            const viewX = Math.sin(camHeading);
+            const viewZ = -Math.cos(camHeading);
+
+            for (const np of courseState.meta.noParkedCrossEvents) {
+              if (!np.enabled || np.triggered) continue;
+              const isH = np.axis === 'h';
+              const along = isH ? player.x : player.z;
+              const perp = isH ? player.z : player.x;
+              const halfW = np.road.width / 2;
+              const leftSideSign = isH ? -np.moveDir : np.moveDir;
+              const distTowardLeft = (perp - np.road.coord) * leftSideSign;
+
+              // 途中横断地点の手前18m〜4.5m先の範囲で道路左側端寄りを走行したことを記録
+              const distToCross = (np.crossPos - along) * np.moveDir;
+              if (distToCross >= -4.5 && distToCross <= 18.0 && distTowardLeft >= halfW - 0.65 && distTowardLeft <= halfW + 0.70) {
+                np.approachedFromLeft = true;
+              }
+
+              // 横断地点の手前18m〜4.5m先の範囲で、視線（車体向き＋周囲確認）が道路後方（-moveDir方向）を向いたら後方確認済みとする
+              if (distToCross >= -4.5 && distToCross <= 18.0 && Math.abs(perp - np.road.coord) <= getRoadTotalHalfWidth(np.road) + 1.0) {
+                const rearDirX = isH ? -np.moveDir : 0;
+                const rearDirZ = isH ? 0 : -np.moveDir;
+                const rearDot = viewX * rearDirX + viewZ * rearDirZ;
+                if (rearDot >= 0.45) {
+                  np.checkedRear = true;
+                }
+              }
+
+              if (np.checkedRear) continue;
+
+              const perpComp = isH ? pFwdZ : pFwdX;
+              const movingTowardOpposite = (perpComp * (-leftSideSign) * player.speed) > 0.25;
+
+              // 横断歩道なし・前後駐車車両なしの途中横断地点で後方確認せずに反対側へ踏み出した瞬間に後方10.5mから出現
+              if (np.approachedFromLeft &&
+                  Math.abs(along - np.crossPos) <= 4.5 &&
+                  distTowardLeft < halfW - 0.30 &&
+                  distTowardLeft > -(halfW - 0.5) &&
+                  movingTowardOpposite) {
+                const rawSpawnPos = along - np.moveDir * 10.5;
+                const spawnPos = Math.max(np.road.min + 4, Math.min(np.road.max - 4, rawSpawnPos));
+                const spawned = spawnEventVehicle({
+                  specIdx: 1, color: 0x334155,
+                  road: np.road, dir: np.moveDir, lane: 0, pos: spawnPos,
+                  speed: 14.0, maxLife: 10,
+                  crashMessage: '道路横断時は周りを注意しましょう。'
+                });
+                if (spawned) {
+                  np.triggered = true;
+                }
+              }
+            }
+          }
+
+          // 2. 車道の左側を走行しながら交差点を真っ直ぐ進むとき、右から大型車が左折して後輪と接触
+          if (activeEventFlags.midTruckLeftTurnInner && courseState.meta && courseState.meta.leftTurnInnerEvents) {
+            for (const lt of courseState.meta.leftTurnInnerEvents) {
+              if (!lt.enabled || lt.triggered) continue;
+              const isH = lt.moveAxis === 'h';
+              const pAlong = isH ? player.x : player.z;
+              const pPerp = isH ? player.z : player.x;
+              const crossCoord = lt.crossRoad.coord;
+              const entryEdge = crossCoord - lt.moveDir * (lt.crossRoad.width / 2);
+              const distPastEntry = (pAlong - entryEdge) * lt.moveDir;
+
+              // 信号あり交差点では青信号時のみ発動（赤信号時は信号無視イベントを優先）
+              const hasSig = isSignalizedIntersection(
+                isH ? lt.playerRoad : lt.crossRoad,
+                isH ? lt.crossRoad : lt.playerRoad
+              ) && (lt.playerRoad.type === ROAD_TYPE.ARTERIAL || lt.playerRoad.type === ROAD_TYPE.COLLECTOR)
+                && (lt.crossRoad.type === ROAD_TYPE.ARTERIAL || lt.crossRoad.type === ROAD_TYPE.COLLECTOR);
+              if (hasSig && getSignalState(lt.moveAxis) !== 'green') continue;
+
+              // プレイヤーが車道左側を直進しながら交差点入口22m〜14m手前に差し掛かったとき、
+              // プレイヤー後方（視界外: 中心-3.5m・前端-0.3m）の右側第一車線から大型トラックを出現させ、
+              // 追い抜いた直後に既存AI車両と同じ挙動で左折して後輪の内輪差で接触させる
+              const pFwdAlong = isH ? Math.sin(player.heading) : -Math.cos(player.heading);
+              const movingStraight = (pFwdAlong * lt.moveDir) > 0.75 && player.speed > 1.0;
+
+              if (movingStraight && Math.abs(pPerp - lt.perpCoord) < 1.8 && distPastEntry >= -22.5 && distPastEntry <= -14.0) {
+                const rawSpawnPos = pAlong - lt.moveDir * 3.5;
+                const spawnPos = Math.max(lt.playerRoad.min + 4, Math.min(lt.playerRoad.max - 4, rawSpawnPos));
+                const spawned = spawnEventVehicle({
+                  specIdx: 3, color: 0xf1f5f9,
+                  road: lt.playerRoad, dir: lt.moveDir, lane: 0, pos: spawnPos,
+                  speed: 11.5, maxLife: 14,
+                  leftTurnPlan: { toRoad: lt.crossRoad, toDir: lt.toDir, toLane: 0 },
+                  crashMessage: '車には内輪差があります。左に曲がる車のそばを走行すると後ろのタイヤに巻き込まれるので注意が必要です。'
+                });
+                if (spawned) {
+                  lt.triggered = true;
+                }
+              }
+            }
+          }
+
+          // 3. 2車線道路を横断する時（横断箇所の前後に駐車車両あり）、次の車線にさしかかるときに車がくる（デフォルト100%）
+          if (activeEventFlags.midParkedBetweenCross && courseState.meta && courseState.meta.parkedBetweenEvents) {
+            for (const pb of courseState.meta.parkedBetweenEvents) {
+              if (!pb.enabled || pb.cleared) continue;
+              const isH = pb.axis === 'h';
+              const pAlong = isH ? player.x : player.z;
+              const pPerp = isH ? player.z : player.x;
+              const halfW = pb.road.width / 2;
+              const leftSideSign = isH ? -pb.moveDir : pb.moveDir;
+              const distTowardLeft = (pPerp - pb.road.coord) * leftSideSign;
+
+              const pFwdPerp = isH ? -Math.cos(player.heading) : Math.sin(player.heading);
+              const movingTowardOpposite = (pFwdPerp * (-leftSideSign) * player.speed) > 0.2;
+
+              // 横断箇所付近で駐車車両の間（中央付近: distTowardLeft <= 3.2m）へ入った瞬間に、14.0m手前から対向車を出現させる
+              if (!pb.triggered &&
+                  Math.abs(pAlong - pb.crossPos) <= 3.5 &&
+                  distTowardLeft <= 3.2 &&
+                  distTowardLeft >= -2.5 &&
+                  movingTowardOpposite) {
+                const oppDir = -pb.moveDir;
+                const rawSpawnPos = pb.crossPos - oppDir * 14.0;
+                const spawnPos = Math.max(pb.road.min + 4, Math.min(pb.road.max - 4, rawSpawnPos));
+                const spawned = spawnEventVehicle({
+                  specIdx: 1, color: 0xb91c1c,
+                  road: pb.road, dir: oppDir, lane: 0, pos: spawnPos,
+                  speed: 13.0, maxLife: 10,
+                  forceSpawn: true,
+                  crashMessage: '停止車両のそばを通るときは周りに気を付けましょう。'
+                });
+                if (spawned) {
+                  pb.triggered = true;
+                }
+              }
+
+              // イベント成功判定：次の車線まで安全に横断して反対側の歩道へ渡り切ったら、前後の駐車車両を消去する
+              if (pb.triggered && distTowardLeft <= -(halfW + 0.1)) {
+                pb.cleared = true;
+                despawnEventEntitiesByTag(pb.parkedTag);
+                pb.parkedCars = [];
+              }
+            }
+          }
+
+          // 4. 横断歩道のない2車線以上の道路で左の路肩に駐車している大型車の前を通って横断しようとすると、
+          //    プレイヤーが向きを変えてから0.5秒後に突然前に動き出す（デフォルト100%）
+          if (activeEventFlags.midParkedSuddenStart && courseState.meta && courseState.meta.parkedSuddenStartEvents) {
+            for (const ps of courseState.meta.parkedSuddenStartEvents) {
+              if (!ps.enabled || ps.triggered || !ps.parkedCar || !ps.parkedCar.isParked) continue;
+
+              // すでにプレイヤーが横を向いてタイマー起動済みなら0.5秒経過で発進
+              if (ps.armed) {
+                ps.startDelayTimer -= dt;
+                if (ps.startDelayTimer <= 0) {
+                  startParkedEventVehicle(ps.parkedCar, 9.0, 2.5);
+                  ps.triggered = true;
+                }
+                continue;
+              }
+
+              const isH = ps.axis === 'h';
+              const pAlong = isH ? player.x : player.z;
+              const pPerp = isH ? player.z : player.x;
+              const halfW = ps.road.width / 2;
+              const leftSideSign = isH ? -ps.moveDir : ps.moveDir;
+              const distTowardLeft = (pPerp - ps.road.coord) * leftSideSign;
+
+              const carAlong = isH ? ps.parkedCar.x : ps.parkedCar.z;
+              const carFrontAlong = carAlong + ps.moveDir * ps.parkedCar.halfL;
+              const distAheadOfCar = (pAlong - carFrontAlong) * ps.moveDir;
+
+              // プレイヤーが道路反対側（横）を向いた瞬間を検知（停止して方向転換した場合も含む）
+              const pFwdPerp = isH ? -Math.cos(player.heading) : Math.sin(player.heading);
+              const facingOpposite = pFwdPerp * (-leftSideSign);
+
+              // 駐車車両のすぐ前（前端から -0.2m 〜 3.8m 前方）でプレイヤーが横（反対側へ30°以上）を向いたら0.5秒タイマー開始
+              if (distAheadOfCar >= -0.2 &&
+                  distAheadOfCar <= 3.8 &&
+                  distTowardLeft <= halfW + 0.7 &&
+                  distTowardLeft > -(halfW - 0.5) &&
+                  facingOpposite >= 0.50) {
+                ps.armed = true;
+                ps.startDelayTimer = 0.5;
               }
             }
           }
@@ -4238,7 +5302,7 @@
         npcCars.forEach(c => { entitiesMap[c.id] = { x: c.x, z: c.z, yaw: c.yaw }; });
         eventEntities.forEach(e => { entitiesMap[e.id] = { x: e.x, z: e.z, yaw: e.yaw }; });
         return {
-          player: { x: player.x, z: player.z, heading: player.heading, mode: player.mode, yOffset: player.currentYOffset },
+          player: { x: player.x, z: player.z, heading: player.heading, mode: player.mode, yOffset: player.currentYOffset, fallen: player.fallen, fallRoll: player.fallRoll, fallProgress: player.fallProgress },
           entities: entitiesMap
         };
       }
@@ -4313,8 +5377,11 @@
         Object.keys(playerReplayMeshes).forEach(k => { playerReplayMeshes[k].visible = (k === snap.player.mode); });
         const pm = playerReplayMeshes[snap.player.mode];
         if (pm) {
-          pm.position.set(snap.player.x, snap.player.yOffset, snap.player.z);
-          pm.rotation.y = Math.PI - snap.player.heading;
+          const fp = snap.player.fallen ? (snap.player.fallProgress || 0) : 0;
+          const bikeFallRoll = snap.player.fallen ? -(snap.player.fallRoll || 0) * 1.18 : 0;
+          pm.position.set(snap.player.x, snap.player.fallen ? (0.14 * fp) : snap.player.yOffset, snap.player.z);
+          pm.rotation.order = 'YXZ';
+          pm.rotation.set(0, Math.PI - snap.player.heading, bikeFallRoll);
         }
         if (replayState.hitEntity && replayState.hitEntity.mesh && snap.hit) {
           replayState.hitEntity.mesh.position.set(snap.hit.x, 0, snap.hit.z);
@@ -4347,12 +5414,18 @@
           player.walkTargetHeading = Math.round(player.heading / (Math.PI / 2)) * (Math.PI / 2);
         }
         player.speed = 0;
+        player.fallen = false;
+        player.fallProgress = 0;
+        player.fallRoll = 0;
+        player.fallTargetRoll = 0;
+        player.fallTimer = 0;
+        player.fallTruckEnt = null;
         player.lookYawOffset = 0;
         player.lookPitchOffset = 0;
         hitCooldown = 2.0;
         camera.rotation.order = 'YXZ';
         camera.rotation.set(0, -player.heading, 0);
-        npcCars.forEach(c => { c.mesh.visible = true; c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.yaw; });
+        npcCars.forEach(c => { c.mesh.visible = true; c.overtake = null; c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.yaw; });
         eventEntities.forEach(e => { if (e.mesh) e.mesh.visible = true; });
         replayHistory.length = 0;
       }
@@ -4444,8 +5517,14 @@
 
         Object.values(playerReplayMeshes).forEach(m => { m.visible = false; });
         if (crashMarkerMesh) crashMarkerMesh.visible = false;
-        npcCars.forEach(c => { c.mesh.visible = true; });
+        npcCars.forEach(c => { c.mesh.visible = true; c.overtake = null; });
 
+        player.fallen = false;
+        player.fallProgress = 0;
+        player.fallRoll = 0;
+        player.fallTargetRoll = 0;
+        player.fallTimer = 0;
+        player.fallTruckEnt = null;
         gameState.screen = 'title';
         titleScreenEl.classList.remove('hidden');
         optionScreenEl.classList.add('hidden');
@@ -4470,7 +5549,7 @@
 
         Object.values(playerReplayMeshes).forEach(m => { m.visible = false; });
         if (crashMarkerMesh) crashMarkerMesh.visible = false;
-        npcCars.forEach(c => { c.mesh.visible = true; });
+        npcCars.forEach(c => { c.mesh.visible = true; c.overtake = null; });
 
         setTimeOfDay(cfg.time);
         setVehicleMode(cfg.vehicle);
@@ -4489,6 +5568,12 @@
           player.walkTargetHeading = Math.PI / 2;
         }
         player.speed = 0;
+        player.fallen = false;
+        player.fallProgress = 0;
+        player.fallRoll = 0;
+        player.fallTargetRoll = 0;
+        player.fallTimer = 0;
+        player.fallTruckEnt = null;
         player.lookYawOffset = 0;
         player.lookPitchOffset = 0;
         hitCooldown = 0;
@@ -4532,6 +5617,42 @@
         const maxFwd = isRunning ? m.runSpeed : m.maxSpeed;
         const maxRev = isRunning ? -m.runSpeed : m.maxReverse;
 
+        if (sidewalkSlipState.cooldown > 0) {
+          sidewalkSlipState.cooldown = Math.max(0, sidewalkSlipState.cooldown - dt);
+        }
+
+        // 中級イベント3：自転車転倒アニメーション＆大型車通過待機
+        if (player.fallen) {
+          player.speed = 0;
+          player.fallTimer += dt;
+          player.fallProgress = Math.min(1, player.fallTimer / 0.38);
+          const ease = 1 - Math.pow(1 - player.fallProgress, 2);
+          player.x = player.fallStartX + (player.fallEndX - player.fallStartX) * ease;
+          player.z = player.fallStartZ + (player.fallEndZ - player.fallStartZ) * ease;
+          player.fallRoll = player.fallTargetRoll * ease;
+
+          const eyeY = 1.0 - 0.64 * ease;
+          camera.position.set(player.x, eyeY, player.z);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.set(player.lookPitchOffset, -player.heading + player.lookYawOffset, player.fallRoll);
+
+          const hitAfterFall = getCollidingThreat(player.x, player.z, m.radius);
+          if (hitAfterFall && hitCooldown <= 0) {
+            startCrashReplay(hitAfterFall);
+            return;
+          }
+          // 万が一のフェイルセーフ（4.5秒経過しても接触しなかった場合）
+          if (player.fallTimer > 4.5 && player.fallTruckEnt) {
+            startCrashReplay(player.fallTruckEnt);
+            return;
+          }
+          if (alertTimer > 0) {
+            alertTimer -= dt;
+            if (alertTimer <= 0) alertBanner.classList.add('hidden');
+          }
+          return;
+        }
+
         if (keys.brake) {
           if (player.speed > 0) player.speed = Math.max(0, player.speed - m.brake * dt);
           else if (player.speed < 0) player.speed = Math.min(0, player.speed + m.brake * dt);
@@ -4568,6 +5689,7 @@
           player.lookPitchOffset += (0 - player.lookPitchOffset) * Math.min(1, dt * 7);
         }
 
+        const origX = player.x, origZ = player.z;
         const dx = Math.sin(player.heading) * player.speed * dt;
         const dz = -Math.cos(player.heading) * player.speed * dt;
         const nextX = player.x + dx, nextZ = player.z + dz;
@@ -4604,9 +5726,94 @@
           } else { player.speed *= 0.25; }
         }
 
+        // 中級イベント3：歩道に乗り上げる時、境界線と自転車の走行経路の角度が10°以下なら転倒し大型車が通過する（デフォルト10%）
+        if (
+          gameState.modeKey === 'intermediate' &&
+          player.mode === 'bicycle' &&
+          activeEventFlags.midSidewalkSlip &&
+          !player.fallen &&
+          sidewalkSlipState.cooldown <= 0 &&
+          Math.abs(player.speed) > 0.3
+        ) {
+          const movedLen = Math.hypot(player.x - origX, player.z - origZ);
+          if (movedLen > 0.001) {
+            for (const r of allRoads) {
+              if (!r.hasSidewalk) continue;
+              const isH = r.axis === 'h';
+              const along = isH ? player.x : player.z;
+              if (along < r.min || along > r.max) continue;
+
+              // 交差点内（歩道が途切れている範囲）は除外する
+              const crossList = isH ? vRoads : hRoads;
+              let inSidewalkGap = false;
+              for (const cr of crossList) {
+                if (Math.abs(along - cr.coord) <= getRoadTotalHalfWidth(cr) + 0.2) {
+                  inSidewalkGap = true;
+                  break;
+                }
+              }
+              if (inSidewalkGap) continue;
+
+              const prevPerp = isH ? origZ : origX;
+              const curPerp = isH ? player.z : player.x;
+              const prevDist = Math.abs(prevPerp - r.coord);
+              const curDist = Math.abs(curPerp - r.coord);
+              const roadHalf = r.width / 2;
+              const totalHalf = getRoadTotalHalfWidth(r);
+
+              // 車道側から歩道側へ境界線(roadHalf)を越えた瞬間を検知
+              if (prevDist <= roadHalf && curDist > roadHalf && curDist <= totalHalf) {
+                // 境界線（道路軸方向）と自転車の走行経路（player.heading）のなす角度（0°〜90°）
+                const sinToBoundary = isH ? Math.abs(Math.cos(player.heading)) : Math.abs(Math.sin(player.heading));
+                const angleDeg = Math.asin(Math.min(1, sinToBoundary)) * (180 / Math.PI);
+                sidewalkSlipState.cooldown = 1.0;
+
+                if (angleDeg <= 10.0 && rollEventProb(10)) {
+                  const sideSign = curPerp >= r.coord ? 1 : -1;
+                  // その側の正規の車線走行方向（逆走防止）
+                  const truckDir = isH ? -sideSign : sideSign;
+                  const fallenPerp = r.coord + sideSign * (roadHalf - 1.15);
+
+                  // 自転車が車道側へ倒れる方向に応じてカメラロール符号を決定
+                  const fwdX = Math.sin(player.heading), fwdZ = -Math.cos(player.heading);
+                  const toCenterX = isH ? 0 : -sideSign;
+                  const toCenterZ = isH ? -sideSign : 0;
+                  const crossSign = fwdX * toCenterZ - fwdZ * toCenterX;
+
+                  player.fallen = true;
+                  player.fallProgress = 0;
+                  player.fallTimer = 0;
+                  player.fallRoll = 0;
+                  player.fallTargetRoll = crossSign >= 0 ? -1.22 : 1.22;
+                  player.fallStartX = player.x;
+                  player.fallStartZ = player.z;
+                  player.fallEndX = isH ? player.x : fallenPerp;
+                  player.fallEndZ = isH ? fallenPerp : player.z;
+                  player.speed = 0;
+
+                  const rawSpawnPos = along - truckDir * 14.5;
+                  const spawnPos = Math.max(r.min + 4, Math.min(r.max - 4, rawSpawnPos));
+                  const truckEnt = spawnEventVehicle({
+                    specIdx: 3, color: 0xe2e8f0,
+                    road: r, dir: truckDir, lane: 0, pos: spawnPos,
+                    speed: 11.5, maxLife: 10,
+                    ignoreSignals: true,
+                    forceSpawn: true,
+                    crashMessage: '自転車で歩道に斜めに乗り上がるときやデコボコした路面を走行するときは、バランスを崩す恐れがあるので十分注意しましょう。'
+                  });
+                  player.fallTruckEnt = truckEnt;
+                  showAlert('バランスを崩して転倒！', '歩道の段差に浅い角度で乗り上げると危険です', 'danger');
+                  break;
+                }
+              }
+            }
+          }
+        }
+
         if (!hitThreat) hitThreat = getCollidingThreat(player.x, player.z, m.radius);
         if (hitThreat && hitCooldown <= 0) {
           const isCrash = (player.mode === 'car') ||
+                          Boolean(hitThreat.crashOnParkedContact) ||
                           ((player.mode === 'bicycle' || player.mode === 'walk') && (hitThreat.speed === undefined || hitThreat.speed > 0.3));
           if (isCrash) {
             startCrashReplay(hitThreat);
@@ -4852,7 +6059,7 @@
       });
 
       // マウスドラッグ＆スマホスワイプ（周囲確認 / リプレイ俯瞰回転）
-      // スマホのタッチスワイプ時は視界の向き変化をスワイプ向きと逆（自然なパン方向）にする
+      // ドラッグ／スワイプの向きと視点の変わる向きを逆にする（右ドラッグ→左を見る／下ドラッグ→上を見る）
       renderer.domElement.addEventListener('pointerdown', e => {
         if (activeDragPointerId !== null) return;
         activeDragPointerId = e.pointerId;
@@ -4876,9 +6083,8 @@
           replayState.orbitAngle += dx * 0.008;
           replayState.orbitPitch = Math.max(0.15, Math.min(1.25, replayState.orbitPitch + dy * 0.005));
         } else if (gameState.screen === 'playing') {
-          const dirSign = e.pointerType === 'touch' ? 1 : -1;
-          player.lookYawOffset = Math.max(-Math.PI * 0.75, Math.min(Math.PI * 0.75, player.lookYawOffset + dirSign * dx * 0.005));
-          player.lookPitchOffset = Math.max(-0.45, Math.min(0.45, player.lookPitchOffset + dirSign * dy * 0.004));
+          player.lookYawOffset = Math.max(-Math.PI * 0.85, Math.min(Math.PI * 0.85, player.lookYawOffset + dx * 0.005));
+          player.lookPitchOffset = Math.max(-0.45, Math.min(0.45, player.lookPitchOffset + dy * 0.004));
         }
       });
 
