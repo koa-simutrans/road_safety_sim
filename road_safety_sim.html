@@ -217,8 +217,8 @@
           </div>
         </button>
 
-        <!-- オプション（ツールチップなし） -->
-        <button id="openOptionBtn" class="title-card-btn hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-slate-400/40 hover:border-slate-200 cursor-pointer">
+        <!-- オプション -->
+        <button id="openOptionBtn" class="title-card-btn group hud-panel rounded-2xl p-2.5 sm:p-5 flex flex-col items-center text-center border-slate-400/40 hover:border-slate-200 cursor-pointer">
           <div class="w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-slate-500/25 border border-slate-400/40 flex items-center justify-center mb-1.5 sm:mb-2.5 text-slate-200">
             <!-- 歯車SVG -->
             <svg viewBox="0 0 64 64" class="w-6 h-6 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
@@ -228,6 +228,10 @@
           </div>
           <span class="text-base sm:text-xl font-black text-white">オプション</span>
           <span class="text-[10px] sm:text-[11px] text-slate-300 font-bold mt-0.5">設定</span>
+          <span class="sm:hidden text-[9.5px] text-slate-300 mt-1 leading-tight">全てのイベントを必ず起こすオプションがあります。</span>
+          <div class="title-tooltip hidden sm:block absolute -top-14 left-1/2 w-64 bg-slate-900/95 text-slate-100 text-xs font-medium px-3 py-2 rounded-xl border border-slate-400/40 shadow-xl z-20">
+            全てのイベントを必ず起こすオプションがあります。
+          </div>
         </button>
 
         <!-- フリーモード（ツールチップなし） -->
@@ -634,7 +638,9 @@
       const midblockCrosswalks = [
         { axis: 'h', road: hRoads[3], pos: 147 },
         { axis: 'h', road: hRoads[5], pos: -147 },
-        { axis: 'v', road: vRoads[1], pos: 147 }
+        { axis: 'v', road: vRoads[1], pos: 147 },
+        { axis: 'v', road: vRoads[1], pos: -147 },
+        { axis: 'h', road: hRoads[1], pos: 147 }
       ];
 
       function getRoadTotalHalfWidth(r) {
@@ -3135,8 +3141,9 @@
           ePlain.midCrossPos = (ePlain.p1 + ePlain.p2) / 2;
           ePlain.midCrossKind = 'no_parked';
         } else if (modeKey === 'advanced') {
+          const cwCount = edges.filter(e => e.cw !== null).length;
           if (!edges[0].road.hasSidewalk) return null;
-          if (!hasCw || signalSpots.length < 2 || !hasUnsigPriority || blindCrossSpots.length === 0) return null;
+          if (cwCount < 2 || signalSpots.length < 2 || !hasUnsigPriority || blindCrossSpots.length === 0) return null;
 
           // 上級（歩行者）は異なる道路連続区間（ラン）上で以下2種の横断歩道なし途中横断を行う：
           // 1) parked_between     : 2車線または4車線道路（歩道あり）・横断箇所の前後に駐車車両あり（2車線は対向車／4車線は第2車線同方向車）
@@ -3181,6 +3188,7 @@
 
         const waypoints = [];
         let cwEventInfo = null;
+        const cwEventInfos = [];
 
         if (isCar) {
           // 自動車（特級）：各エッジの走行車線ラインを算出
@@ -3326,8 +3334,8 @@
               const ptB = e.axis === 'h' ? { x: crossPos, z: e.endLine } : { x: e.endLine, z: crossPos };
               waypoints.push(ptA, ptB);
 
-              if (!isBicycle && e.cw && !cwEventInfo) {
-                cwEventInfo = {
+              if (!isBicycle && e.cw) {
+                const info = {
                   road: e.road,
                   axis: e.axis,
                   pos: e.cw.pos,
@@ -3335,6 +3343,8 @@
                   startSideSign: e.startSide,
                   isLeftSidewalk: isSideLeftOfRoad(e.axis, e.moveDir, e.startSide)
                 };
+                cwEventInfos.push(info);
+                if (!cwEventInfo) cwEventInfo = info;
               }
             }
 
@@ -3564,6 +3574,8 @@
           signature,
           meta: {
             cwEventInfo,
+            cwEventInfos,
+            cwFailInfo: cwEventInfo,
             redLightEvents,
             blindCrossEvents,
             leftTurnInnerEvents,
@@ -3579,8 +3591,8 @@
       function searchDynamicCourse(modeKey) {
         const cfg = GAME_MODE_CONFIG[modeKey];
         const isCar = cfg.vehicle === 'car';
-        const minEdges = modeKey === 'beginner' ? 4 : modeKey === 'expert' ? 4 : (modeKey === 'intermediate' || modeKey === 'advanced') ? 6 : 5;
-        const maxEdges = modeKey === 'beginner' ? 5 : modeKey === 'expert' ? 7 : (modeKey === 'intermediate' || modeKey === 'advanced') ? 9 : 8;
+        const minEdges = modeKey === 'beginner' ? 4 : modeKey === 'expert' ? 4 : modeKey === 'advanced' ? 7 : modeKey === 'intermediate' ? 6 : 5;
+        const maxEdges = modeKey === 'beginner' ? 5 : modeKey === 'expert' ? 7 : modeKey === 'advanced' ? 10 : modeKey === 'intermediate' ? 9 : 8;
         const dirs = [
           { dhi: -1, dvi: 0 }, { dhi: 1, dvi: 0 },
           { dhi: 0, dvi: -1 }, { dhi: 0, dvi: 1 }
@@ -3605,30 +3617,42 @@
         // 初級・上級は信号なし横断歩道を含みやすいように一部試行で横断歩道周辺から開始
         const cwAdjacentStarts = sidewalkStarts.filter(pair => {
           const cw = findMidblockCrosswalkOnEdge(pair[0], pair[1]);
-          return cw !== null || (pair[0].hi === 3 && pair[0].vi >= 3) || (pair[0].hi === 5 && pair[0].vi <= 3);
+          return cw !== null ||
+            (pair[0].hi === 3 && pair[0].vi >= 3) ||
+            (pair[0].hi === 5 && pair[0].vi <= 3) ||
+            (pair[0].hi === 1 && (pair[0].vi <= 3 || pair[0].vi >= 3));
         });
-        const cwStarts2Lane = sidewalkStarts.filter(pair => {
-          const cw = findMidblockCrosswalkOnEdge(pair[0], pair[1]);
-          return (cw !== null && cw.road.type === ROAD_TYPE.COLLECTOR) || (pair[0].hi === 5 && pair[0].vi <= 2);
-        });
-        const cwStarts4Lane = sidewalkStarts.filter(pair => {
-          const cw = findMidblockCrosswalkOnEdge(pair[0], pair[1]);
-          return (cw !== null && cw.road.type === ROAD_TYPE.ARTERIAL) || (pair[0].hi === 3 && pair[0].vi >= 4);
-        });
+        const cwStarts2Pair = sidewalkStarts.filter(pair =>
+          (pair[0].hi === 5 && pair[0].vi === 0 && pair[1].hi === 5 && pair[1].vi === 1) ||
+          (pair[0].hi === 5 && pair[0].vi === 2 && pair[1].hi === 5 && pair[1].vi === 1) ||
+          (pair[0].hi === 1 && pair[0].vi === 6 && pair[1].hi === 1 && pair[1].vi === 5) ||
+          (pair[0].hi === 1 && pair[0].vi === 4 && pair[1].hi === 1 && pair[1].vi === 5) ||
+          (pair[0].hi === 1 && pair[0].vi === 0 && pair[1].hi === 1 && pair[1].vi === 1) ||
+          (pair[0].hi === 1 && pair[0].vi === 2 && pair[1].hi === 1 && pair[1].vi === 1)
+        );
+        const cwStarts4Pair = sidewalkStarts.filter(pair =>
+          (pair[0].hi === 3 && pair[0].vi === 6 && pair[1].hi === 3 && pair[1].vi === 5) ||
+          (pair[0].hi === 1 && pair[0].vi === 6 && pair[1].hi === 1 && pair[1].vi === 5) ||
+          (pair[0].hi === 5 && pair[0].vi === 0 && pair[1].hi === 5 && pair[1].vi === 1) ||
+          (pair[0].hi === 1 && pair[0].vi === 0 && pair[1].hi === 1 && pair[1].vi === 1)
+        );
+        const advCwHubs2 = [{ hi: 5, vi: 1 }, { hi: 1, vi: 1 }, { hi: 1, vi: 5 }];
+        const advCwHub4 = { hi: 3, vi: 5 };
 
         const candidates = [];
-        const maxAttempts = (modeKey === 'intermediate' || modeKey === 'advanced') ? 1050 : 650;
+        const maxAttempts = modeKey === 'advanced' ? 1200 : modeKey === 'intermediate' ? 1050 : 650;
         let adv2Count = 0, adv4Count = 0;
 
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           const targetEdges = minEdges + Math.floor(Math.random() * (maxEdges - minEdges + 1));
+          const wantAdv4 = modeKey === 'advanced' && (adv4Count <= adv2Count);
           let nodes;
 
           if (!isCar) {
             let pool = sidewalkStarts;
-            if (modeKey === 'advanced' && Math.random() < 0.72) {
-              if (adv4Count <= adv2Count && cwStarts4Lane.length > 0) pool = cwStarts4Lane;
-              else if (cwStarts2Lane.length > 0) pool = cwStarts2Lane;
+            if (modeKey === 'advanced' && Math.random() < 0.85) {
+              if (wantAdv4 && cwStarts4Pair.length > 0) pool = cwStarts4Pair;
+              else if (cwStarts2Pair.length > 0) pool = cwStarts2Pair;
               else if (cwAdjacentStarts.length > 0) pool = cwAdjacentStarts;
             } else if (modeKey === 'beginner' && Math.random() < 0.65 && cwAdjacentStarts.length > 0) {
               pool = cwAdjacentStarts;
@@ -3642,6 +3666,18 @@
 
           const visited = new Set(nodes.map(n => n.hi + ',' + n.vi));
           let dead = false;
+          const initCw = nodes.length >= 2 ? findMidblockCrosswalkOnEdge(nodes[0], nodes[1]) : null;
+          let cwFound = initCw ? 1 : 0;
+          let hasCw4 = Boolean(initCw && initCw.road.type === ROAD_TYPE.ARTERIAL);
+          let advTargetHub = advCwHub4;
+          if (modeKey === 'advanced') {
+            if (wantAdv4 && !hasCw4) {
+              advTargetHub = advCwHub4;
+            } else {
+              const candHubs = advCwHubs2.filter(h => !(initCw && initCw.road === hRoads[1] && h.hi === 1 && h.vi === 5));
+              advTargetHub = candHubs[Math.floor(Math.random() * candHubs.length)];
+            }
+          }
 
           while (nodes.length - 1 < targetEdges) {
             const cur = nodes[nodes.length - 1];
@@ -3665,11 +3701,20 @@
               // 重み付け：モードごとの必須地点を通りやすくして多様な候補を効率よく収集
               let w = 1.0;
               const cw = findMidblockCrosswalkOnEdge(cur, { hi: nhi, vi: nvi });
-              if ((modeKey === 'beginner' || modeKey === 'advanced') && cw) w += 5.0;
+              if (modeKey === 'beginner' && cw) w += 5.0;
+              if (modeKey === 'advanced') {
+                if (cw) w += 18.0;
+                // 信号なし横断歩道が2か所未満の間、もう1か所の横断歩道周辺へ緩やかに誘導
+                if (cwFound < 2) {
+                  const dCur = Math.abs(cur.hi - advTargetHub.hi) + Math.abs(cur.vi - advTargetHub.vi);
+                  const dNxt = Math.abs(nhi - advTargetHub.hi) + Math.abs(nvi - advTargetHub.vi);
+                  if (dNxt < dCur) w += 3.5;
+                }
+              }
               if (modeKey === 'intermediate' && road.type === ROAD_TYPE.ONEWAY && road.dir !== moveDir) w += 4.5;
               if ((modeKey === 'intermediate' || modeKey === 'advanced') && road.hasSidewalk && (road.type === ROAD_TYPE.COLLECTOR || road.type === ROAD_TYPE.ARTERIAL)) w += 2.2;
               const ipNext = getIntersectionProps(nhi, nvi);
-              if (ipNext.hasSignal) w += 2.0;
+              if (ipNext.hasSignal) w += 2.2;
               if (prev) {
                 const prevH = prev.hi === cur.hi;
                 if (prevH !== isH) w += 0.6;
@@ -3684,6 +3729,11 @@
               r -= o.w;
               if (r <= 0) { picked = o; break; }
             }
+            const cwStep = findMidblockCrosswalkOnEdge(cur, { hi: picked.hi, vi: picked.vi });
+            if (cwStep) {
+              cwFound++;
+              if (cwStep.road.type === ROAD_TYPE.ARTERIAL) hasCw4 = true;
+            }
             nodes.push({ hi: picked.hi, vi: picked.vi });
             visited.add(picked.hi + ',' + picked.vi);
           }
@@ -3692,8 +3742,9 @@
           const built = buildCourseFromGridNodes(modeKey, nodes);
           if (built) {
             candidates.push(built);
-            if (modeKey === 'advanced' && built.meta && built.meta.cwEventInfo) {
-              if (built.meta.cwEventInfo.road.type === ROAD_TYPE.ARTERIAL) adv4Count++;
+            if (modeKey === 'advanced' && built.meta && built.meta.cwEventInfos) {
+              const hasArtCw = built.meta.cwEventInfos.some(ci => ci.road.type === ROAD_TYPE.ARTERIAL);
+              if (hasArtCw) adv4Count++;
               else adv2Count++;
               if (adv2Count >= 8 && adv4Count >= 8) break;
             } else if (candidates.length >= 18) {
@@ -3703,12 +3754,12 @@
         }
 
         if (candidates.length === 0) return null;
-        // 前回と異なるコースを優先してランダム選択（上級は信号なし横断歩道が2車線・4車線どちらか均等に選ばれるよう調整）
+        // 前回と異なるコースを優先してランダム選択（上級は4車線横断歩道を含むコースと2車線のみのコースをバランスよく選択）
         const fresh = candidates.filter(c => c.signature !== courseState.lastSignature);
         let pickPool = fresh.length > 0 ? fresh : candidates;
         if (modeKey === 'advanced') {
-          const pool2 = pickPool.filter(c => c.meta && c.meta.cwEventInfo && c.meta.cwEventInfo.road.type === ROAD_TYPE.COLLECTOR);
-          const pool4 = pickPool.filter(c => c.meta && c.meta.cwEventInfo && c.meta.cwEventInfo.road.type === ROAD_TYPE.ARTERIAL);
+          const pool4 = pickPool.filter(c => c.meta && c.meta.cwEventInfos && c.meta.cwEventInfos.some(ci => ci.road.type === ROAD_TYPE.ARTERIAL));
+          const pool2 = pickPool.filter(c => c.meta && c.meta.cwEventInfos && !c.meta.cwEventInfos.some(ci => ci.road.type === ROAD_TYPE.ARTERIAL));
           if (pool2.length > 0 && pool4.length > 0) {
             pickPool = Math.random() < 0.5 ? pool2 : pool4;
           }
@@ -3729,7 +3780,7 @@
           const fallbackNodes = {
             beginner:     [{ hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 4, vi: 5 }, { hi: 5, vi: 5 }, { hi: 5, vi: 4 }],
             intermediate: [{ hi: 1, vi: 5 }, { hi: 1, vi: 6 }, { hi: 2, vi: 6 }, { hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 3, vi: 4 }, { hi: 4, vi: 4 }, { hi: 4, vi: 3 }, { hi: 5, vi: 3 }, { hi: 6, vi: 3 }],
-            advanced:     [{ hi: 5, vi: 0 }, { hi: 5, vi: 1 }, { hi: 5, vi: 2 }, { hi: 5, vi: 3 }, { hi: 4, vi: 3 }, { hi: 3, vi: 3 }, { hi: 2, vi: 3 }, { hi: 1, vi: 3 }],
+            advanced:     [{ hi: 3, vi: 6 }, { hi: 3, vi: 5 }, { hi: 3, vi: 4 }, { hi: 3, vi: 3 }, { hi: 4, vi: 3 }, { hi: 5, vi: 3 }, { hi: 5, vi: 2 }, { hi: 5, vi: 1 }, { hi: 5, vi: 0 }],
             expert:       [{ hi: 2, vi: 4 }, { hi: 2, vi: 5 }, { hi: 3, vi: 5 }, { hi: 3, vi: 6 }, { hi: 2, vi: 6 }, { hi: 1, vi: 6 }, { hi: 0, vi: 6 }]
           }[modeKey];
           result = buildCourseFromGridNodes(modeKey, fallbackNodes);
@@ -4015,6 +4066,7 @@
       // 上級イベント1：信号のない横断歩道で手前車線の車が停止後、渡り始めると次の車線を別車が停止せず通過する状態
       const advCrosswalkPassState = {
         enabled: false,
+        targetCw: null,
         nearCarSpawned: false,
         nearCar: null,
         passCarTriggered: false,
@@ -4109,6 +4161,7 @@
         bikeLeftRoadState.cooldown = 0;
         sidewalkSlipState.cooldown = 0;
         advCrosswalkPassState.enabled = false;
+        advCrosswalkPassState.targetCw = null;
         advCrosswalkPassState.nearCarSpawned = false;
         advCrosswalkPassState.nearCar = null;
         advCrosswalkPassState.passCarTriggered = false;
@@ -4950,12 +5003,42 @@
 
         // 信号のない横断歩道イベント
         // ・初級：止まり切れない車（デフォルト100%）
-        // ・上級：一番手前の車線の車が停止後、渡り始めると次の車線を別車が停止せず通過（デフォルト100%・2車線/4車線どちらか）
+        // ・上級：コース上の2か所以上の信号のない横断歩道へ以下2イベントをそれぞれ割り当て（ともにデフォルト100%）
+        //    1) 一番手前の車線の車が停止後、渡り始めると次の車線を別車が停止せず通過（2車線・4車線どちらか）
+        //    2) 止まり切れない車
         if (modeKey === 'beginner') {
           activeEventFlags.begCrosswalkFail = rollEventProb(100);
+          if (meta) meta.cwFailInfo = meta.cwEventInfo || null;
         } else if (modeKey === 'advanced') {
           activeEventFlags.advCrosswalkPass = rollEventProb(100);
-          advCrosswalkPassState.enabled = activeEventFlags.advCrosswalkPass && Boolean(meta && meta.cwEventInfo);
+          activeEventFlags.begCrosswalkFail = rollEventProb(100);
+          const cwList = (meta && meta.cwEventInfos && meta.cwEventInfos.length > 0)
+            ? meta.cwEventInfos
+            : (meta && meta.cwEventInfo ? [meta.cwEventInfo] : []);
+
+          let passCw = null;
+          let failCw = null;
+          if (cwList.length >= 2) {
+            const artCws = cwList.filter(c => c.road.type === ROAD_TYPE.ARTERIAL);
+            const colCws = cwList.filter(c => c.road.type === ROAD_TYPE.COLLECTOR);
+            if (artCws.length > 0 && colCws.length > 0) {
+              // 4車線・2車線が両方含まれる場合は 50% ずつで「手前停止→次車線通過」を割り当て、残りに「止まり切れない車」を割り当て
+              const pickArtForPass = Math.random() < 0.5;
+              passCw = pickArtForPass
+                ? artCws[Math.floor(Math.random() * artCws.length)]
+                : colCws[Math.floor(Math.random() * colCws.length)];
+            } else {
+              passCw = cwList[Math.floor(Math.random() * cwList.length)];
+            }
+            const rest = cwList.filter(c => c !== passCw);
+            failCw = rest[Math.floor(Math.random() * rest.length)];
+          } else if (cwList.length === 1) {
+            passCw = cwList[0];
+          }
+
+          if (meta) meta.cwFailInfo = failCw;
+          advCrosswalkPassState.targetCw = passCw;
+          advCrosswalkPassState.enabled = activeEventFlags.advCrosswalkPass && Boolean(passCw);
           advCrosswalkPassState.nearCarSpawned = false;
           advCrosswalkPassState.nearCar = null;
           advCrosswalkPassState.passCarTriggered = false;
@@ -4980,7 +5063,7 @@
             if (modeKey === 'advanced') {
               activeEventFlags.midParkedBetweenCross = rollEventProb(100);
               activeEventFlags.midParkedSuddenStart = rollEventProb(100);
-              activeEventFlags.advGreenRedRunner = rollEventProb(50);
+              activeEventFlags.advGreenRedRunner = rollEventProb(100);
               activeEventFlags.advSignalWaitTire = rollEventProb(10);
               activeEventFlags.advSignalWaitCar = rollEventProb(10);
 
@@ -5423,8 +5506,9 @@
         // ・プレイヤーと同じ方角に走行
         // ・道路右側歩道を歩いていた場合は横断歩道の真ん中に到達してから開始
         // ・道路左側歩道を歩いていた場合は横断歩道にさしかかってから開始
-        if (courseState.meta && activeEventFlags.begCrosswalkFail && !triggeredEvents.begCrosswalkFail && courseState.meta.cwEventInfo) {
-          const cwInfo = courseState.meta.cwEventInfo;
+        const failCwInfo = courseState.meta ? (courseState.meta.cwFailInfo || null) : null;
+        if (courseState.meta && activeEventFlags.begCrosswalkFail && !triggeredEvents.begCrosswalkFail && failCwInfo) {
+          const cwInfo = failCwInfo;
           const cwRoad = cwInfo.road;
           const isH = cwInfo.axis === 'h';
           const cwAlong = cwInfo.pos;
@@ -5446,8 +5530,8 @@
           }
 
           // 横断歩道に進入したタイミングでイベント発動
-          // ・道路左側歩道から来た場合：横断歩道にさしかかってから開始
-          // ・道路右側歩道から来た場合：横断歩道の真ん中に到達してから開始
+          // ・道路左側歩道／路肩から来た場合：横断歩道へ踏み出したタイミングで開始
+          // ・道路右側歩道／路肩から来た場合：横断歩道の真ん中に到達してから開始
           const onCrosswalkAlong = Math.abs(pAlong - cwAlong) <= 3.6;
           const isLeftWalk = crosswalkApproachState.detected
             ? crosswalkApproachState.isLeftSidewalk
@@ -5456,19 +5540,25 @@
             ? crosswalkApproachState.approachDir
             : cwInfo.approachDir;
           const distFromCenter = Math.abs(pPerp - cwRoad.coord);
+          const leftTriggerMax = cwRoad.hasSidewalk ? (halfW + 0.35) : (halfW - 1.35);
 
           const shouldTriggerCw = onCrosswalkAlong && (
             isLeftWalk
-              ? (distFromCenter <= halfW + 0.35 && distFromCenter >= halfW - 3.2)
+              ? (distFromCenter <= leftTriggerMax && distFromCenter >= halfW - 3.2)
               : (distFromCenter <= 1.6)
           );
 
           if (shouldTriggerCw) {
             // プレイヤーと同じ方角に走行し、進行先車線で止まり切れない車を出現させる
-            // 歩行時は現状のまま(12.0m)、走行時は現状-2m(10.0m)に設定
+            // 歩道あり／右路肩: 歩行12.0m / 走行10.0m、歩道なし左路肩: 歩行8.5m / 走行6.5m（横断歩道中心cwAlong基準）
             const spawnLane = (cwRoad.type === ROAD_TYPE.ARTERIAL && !isLeftWalk) ? 1 : 0;
             const isPlayerRunning = player.mode === 'walk' && (keys.shift || touchRunToggle || Math.abs(player.speed) > MODES.walk.maxSpeed + 0.15);
-            const spawnDist = isPlayerRunning ? 10.0 : 12.0;
+            let spawnDist;
+            if (!cwRoad.hasSidewalk && isLeftWalk) {
+              spawnDist = isPlayerRunning ? 6.5 : 8.5;
+            } else {
+              spawnDist = isPlayerRunning ? 10.0 : 12.0;
+            }
             const rawSpawnPos = cwAlong - carDir * spawnDist;
             const spawnPos = Math.max(cwRoad.min + 4, Math.min(cwRoad.max - 4, rawSpawnPos));
             const spawned = spawnEventVehicle({
@@ -5489,9 +5579,8 @@
             player.mode === 'walk' &&
             advCrosswalkPassState.enabled &&
             !advCrosswalkPassState.cleared &&
-            courseState.meta &&
-            courseState.meta.cwEventInfo) {
-          const cwInfo = courseState.meta.cwEventInfo;
+            advCrosswalkPassState.targetCw) {
+          const cwInfo = advCrosswalkPassState.targetCw;
           const cwRoad = cwInfo.road;
           const isH = cwInfo.axis === 'h';
           const isArterial = cwRoad.type === ROAD_TYPE.ARTERIAL;
@@ -5564,18 +5653,20 @@
               }
             }
 
-            // 対岸へ渡り切ったら停止していた手前車を発進させて完了
-            if (advCrosswalkPassState.passCarTriggered && distFromCenterSigned <= -(halfW - 0.2)) {
-              advCrosswalkPassState.cleared = true;
-              if (nearCar && !nearCar.shouldDespawn) {
+            // プレイヤーが道路中央線を越えたら停止していた一番手前の車線の車を発進させる
+            if (distFromCenterSigned < 0) {
+              if (nearCar && !nearCar.shouldDespawn && nearCar.stopAtPos !== null) {
                 nearCar.releaseStop();
+              }
+              if (advCrosswalkPassState.passCarTriggered || distFromCenterSigned <= -(halfW - 0.2)) {
+                advCrosswalkPassState.cleared = true;
               }
             }
           }
         }
 
         // 上級イベント2・3・4：信号のある横断歩道でのイベント群
-        // ・イベント2（デフォルト50%）：青信号で横断開始したとき、交差道路から信号無視の車が横断
+        // ・イベント2（デフォルト100%）：青信号で横断開始したとき、交差道路から信号無視の車が横断
         // ・イベント3（デフォルト10%）：赤信号待ち中に大型車のタイヤが脱輪してプレイヤーに向かってくる（境界で停止、渡り切りで消去）
         // ・イベント4（デフォルト10%）：赤信号待ち中に車がプレイヤーに向かってくる（境界で停止、渡り切りで消去）
         if (gameState.modeKey === 'advanced' &&
@@ -5669,7 +5760,7 @@
               }
             }
 
-            // イベント2：青信号で信号のある横断歩道を渡り始めたとき、交差道路から信号無視の車が横断（デフォルト50%）
+            // イベント2：青信号で信号のある横断歩道を渡り始めたとき、交差道路から信号無視の車が横断（デフォルト100%）
             // 同一交差点で信号待ちイベントを回避した直後のコンボを避けつつ、最後の交差点まで未発生なら発動する
             const skipForWaitCombo = (rl.waitState === 'approaching' || rl.waitState === 'active') && (ri < courseState.meta.redLightEvents.length - 1);
             if (!anyGreenRunnerDone &&
