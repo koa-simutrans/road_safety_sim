@@ -285,27 +285,27 @@
        一人称コックピット／ハンドルオーバーレイ
        ========================================== -->
   <div id="cockpitOverlay" class="hidden">
-    <!-- 1. 車（日本車：右ハンドル）コックピット -->
+    <!-- 1. 車（日本車：右ハンドル）コックピット（運転席＝ハンドル正面視点） -->
     <div id="carCockpit" class="w-full h-full relative">
-      <div class="absolute top-2 left-1/2 -translate-x-1/2 w-36 h-10 bg-slate-900/90 border-2 border-slate-700 rounded-lg shadow-xl flex items-center justify-center">
+      <div class="absolute top-2 left-[42%] sm:left-[38%] -translate-x-1/2 w-36 h-10 bg-slate-900/90 border-2 border-slate-700 rounded-lg shadow-xl flex items-center justify-center">
         <div class="w-32 h-7 bg-gradient-to-b from-sky-900/40 to-slate-800/70 rounded"></div>
       </div>
-      <div class="absolute top-0 left-0 w-10 h-full bg-gradient-to-r from-slate-950/90 to-transparent -skew-x-6 origin-top-left"></div>
-      <div class="absolute top-0 right-0 w-10 h-full bg-gradient-to-l from-slate-950/90 to-transparent skew-x-6 origin-top-right"></div>
+      <div class="absolute top-0 left-0 w-7 sm:w-9 h-full bg-gradient-to-r from-slate-950/90 to-transparent -skew-x-6 origin-top-left"></div>
+      <div class="absolute top-0 right-0 w-12 sm:w-14 h-full bg-gradient-to-l from-slate-950/90 to-transparent skew-x-6 origin-top-right"></div>
 
       <div class="absolute bottom-0 left-0 right-0 h-[24vh] min-h-[130px] max-h-[210px]">
         <svg viewBox="0 0 1200 220" preserveAspectRatio="none" class="w-full h-full">
-          <path d="M 0,100 Q 300,60 600,68 Q 850,70 980,45 Q 1120,38 1200,80 L 1200,220 L 0,220 Z" fill="#1e293b" stroke="#334155" stroke-width="3"/>
-          <path d="M 730,85 Q 890,15 1060,85 L 1060,180 L 730,180 Z" fill="#0f172a" stroke="#475569" stroke-width="2"/>
-          <circle cx="845" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
-          <circle cx="945" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
-          <text id="dashSpeedText" x="895" y="124" text-anchor="middle" fill="#38bdf8" font-size="20" font-weight="900" font-family="monospace">0</text>
-          <rect x="490" y="95" width="160" height="82" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
-          <rect id="naviScreenBg" x="500" y="103" width="140" height="62" rx="4" fill="#1e3a5f"/>
-          <text id="naviSystemText" x="570" y="138" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="bold">NAVI SYSTEM</text>
+          <path d="M 0,92 Q 180,68 380,68 Q 485,68 530,48 Q 600,26 670,48 Q 715,68 850,68 Q 1040,70 1200,88 L 1200,220 L 0,220 Z" fill="#1e293b" stroke="#334155" stroke-width="3"/>
+          <path d="M 435,85 Q 600,15 765,85 L 765,180 L 435,180 Z" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+          <circle cx="550" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
+          <circle cx="650" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
+          <text id="dashSpeedText" x="600" y="124" text-anchor="middle" fill="#38bdf8" font-size="20" font-weight="900" font-family="monospace">0</text>
+          <rect x="195" y="88" width="160" height="82" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+          <rect id="naviScreenBg" x="205" y="96" width="140" height="62" rx="4" fill="#1e3a5f"/>
+          <text id="naviSystemText" x="275" y="131" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="bold">NAVI SYSTEM</text>
         </svg>
 
-        <div id="steeringWheel" class="absolute bottom-[-55px] right-[12%] sm:right-[16%] w-[210px] h-[210px] sm:w-[250px] sm:h-[250px] transition-transform duration-75 origin-center">
+        <div id="steeringWheel" class="absolute bottom-[-55px] left-1/2 -translate-x-1/2 w-[210px] h-[210px] sm:w-[250px] sm:h-[250px] transition-transform duration-75 origin-center">
           <svg viewBox="0 0 240 240" class="w-full h-full drop-shadow-2xl">
             <circle cx="120" cy="120" r="102" fill="none" stroke="#0f172a" stroke-width="20"/>
             <circle cx="120" cy="120" r="102" fill="none" stroke="#334155" stroke-width="4" stroke-dasharray="160 80"/>
@@ -8509,13 +8509,13 @@
           naviSystemTextEl.textContent = mode === 'left' ? '次を左折' : '次を右折';
           naviSystemTextEl.setAttribute('fill', '#fde047');
           naviSystemTextEl.setAttribute('font-size', '18');
-          naviSystemTextEl.setAttribute('y', '141');
+          naviSystemTextEl.setAttribute('y', '134');
           naviScreenBgEl.setAttribute('fill', '#0c4a6e');
         } else {
           naviSystemTextEl.textContent = 'NAVI SYSTEM';
           naviSystemTextEl.setAttribute('fill', '#93c5fd');
           naviSystemTextEl.setAttribute('font-size', '11');
-          naviSystemTextEl.setAttribute('y', '138');
+          naviSystemTextEl.setAttribute('y', '131');
           naviScreenBgEl.setAttribute('fill', '#1e3a5f');
         }
       }
@@ -8966,7 +8966,15 @@
           bobY = Math.sin(player.bobPhase) * 0.05;
         }
 
-        camera.position.set(player.x, m.eyeHeight + player.currentYOffset + bobY, player.z);
+        let camX = player.x;
+        let camZ = player.z;
+        if (player.mode === 'car') {
+          // 右ハンドル車の運転席（ハンドル）位置：車体中心から右方向へ0.38mオフセット
+          const seatRightOffset = 0.38;
+          camX += Math.cos(player.heading) * seatRightOffset;
+          camZ += Math.sin(player.heading) * seatRightOffset;
+        }
+        camera.position.set(camX, m.eyeHeight + player.currentYOffset + bobY, camZ);
         camera.rotation.order = 'YXZ';
         camera.rotation.set(player.lookPitchOffset, -player.heading + player.lookYawOffset, 0);
 
@@ -8974,7 +8982,7 @@
         speedValueEl.textContent = kmh;
         dashSpeedTextEl.textContent = kmh;
         if (player.mode === 'car') {
-          steeringWheelEl.style.transform = 'rotate(' + (player.steerAngle * 55) + 'deg)';
+          steeringWheelEl.style.transform = 'translateX(-50%) rotate(' + (player.steerAngle * 55) + 'deg)';
           updateExpertNaviGuidance();
         }
         else if (player.mode === 'bicycle') bikeHandlebarEl.style.transform = 'translateX(-50%) rotate(' + (player.steerAngle * 14) + 'deg)';
