@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
   <title>3D交通安全教室 - 日本の住宅地で交通安全を手軽に学べるゲームです。</title>
   <meta name="description" content="日本の住宅地で交通安全を手軽に学べるゲームです。">
   <link rel="canonical" href="https://koa-simutrans.github.io/road_safety_sim/road_safety_sim.html">
@@ -17,6 +17,8 @@
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
     }
 
     html, body {
@@ -25,9 +27,57 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       font-family: 'Noto Sans JP', sans-serif;
       background-color: #0f172a;
       touch-action: none;
+    }
+
+    /* スマホでマップ等のウィンドウをダブルタップした際のフォーカス／ズーム防止 */
+    #canvasContainer,
+    #canvasContainer canvas,
+    #cockpitOverlay,
+    #playHud,
+    #playHud .hud-panel,
+    #minimapCanvas,
+    #mobileNaviPanel,
+    #touchControls,
+    #alertBanner,
+    #replayOverlay,
+    #clearScreen,
+    #optionScreen {
+      touch-action: none;
+      outline: none;
+    }
+    #hudTitleBtn,
+    .time-btn,
+    .mode-btn,
+    #clearToTitleBtn,
+    #replayResumeBtn,
+    #replayToTitleBtn,
+    #openOptionBtn,
+    #closeOptionBtn,
+    #optionScreen label,
+    #optionScreen input {
+      touch-action: manipulation;
+    }
+    #touchControls .vctrl-btn {
+      touch-action: none;
+    }
+    #titleScreen {
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+    }
+    #titleScreen .title-card-btn {
+      touch-action: pan-y manipulation;
+    }
+    #dashNaviGroup {
+      display: none;
+    }
+    @media (min-width: 640px) {
+      #dashNaviGroup {
+        display: inline;
+      }
     }
 
     #canvasContainer {
@@ -300,9 +350,11 @@
           <circle cx="550" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
           <circle cx="650" cy="118" r="34" fill="#020617" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
           <text id="dashSpeedText" x="600" y="124" text-anchor="middle" fill="#38bdf8" font-size="20" font-weight="900" font-family="monospace">0</text>
-          <rect x="195" y="88" width="160" height="82" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
-          <rect id="naviScreenBg" x="205" y="96" width="140" height="62" rx="4" fill="#1e3a5f"/>
-          <text id="naviSystemText" x="275" y="131" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="bold">NAVI SYSTEM</text>
+          <g id="dashNaviGroup">
+            <rect x="222" y="84" width="142" height="76" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+            <rect id="naviScreenBg" x="230" y="92" width="126" height="60" rx="4" fill="#1e3a5f"/>
+            <text id="naviSystemText" x="293" y="126" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="bold">NAVI SYSTEM</text>
+          </g>
         </svg>
 
         <div id="steeringWheel" class="absolute bottom-[-55px] left-1/2 -translate-x-1/2 w-[210px] h-[210px] sm:w-[250px] sm:h-[250px] transition-transform duration-75 origin-center">
@@ -393,14 +445,21 @@
       </div>
     </div>
 
-    <!-- 右上HUD：ミニマップ -->
-    <div class="fixed top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-end gap-2">
+    <!-- 右上HUD：ミニマップ（スマホ縦画面時は直下に自動車ナビを表示） -->
+    <div class="fixed top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex flex-col items-stretch gap-1.5 sm:gap-2">
       <div class="hud-panel rounded-2xl p-1.5 sm:p-2">
         <div class="flex items-center justify-between px-1 mb-1 gap-1">
           <span class="text-[10px] sm:text-[11px] font-bold text-slate-200">マップ</span>
           <span id="minimapGoalLegend" class="text-[9px] sm:text-[10px] font-bold text-emerald-300">●ゴール</span>
         </div>
         <canvas id="minimapCanvas" width="148" height="148" class="w-[104px] h-[104px] sm:w-[164px] sm:h-[164px] rounded-xl border border-slate-600 bg-[#1e293b] block"></canvas>
+      </div>
+      <div id="mobileNaviWrap" class="hidden">
+        <div id="mobileNaviPanel" class="sm:hidden rounded-xl border-2 border-slate-500/80 bg-[#0f172a] p-1 shadow-lg">
+          <div id="mobileNaviScreen" class="rounded-lg bg-[#1e3a5f] px-1.5 py-2 flex items-center justify-center text-center min-h-[38px]">
+            <span id="mobileNaviText" class="text-[10px] font-bold text-[#93c5fd] tracking-wide leading-tight whitespace-nowrap">NAVI SYSTEM</span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -8500,23 +8559,35 @@
       const dashSpeedTextEl = document.getElementById('dashSpeedText');
       const naviScreenBgEl = document.getElementById('naviScreenBg');
       const naviSystemTextEl = document.getElementById('naviSystemText');
+      const mobileNaviWrapEl = document.getElementById('mobileNaviWrap');
+      const mobileNaviPanelEl = document.getElementById('mobileNaviPanel');
+      const mobileNaviScreenEl = document.getElementById('mobileNaviScreen');
+      const mobileNaviTextEl = document.getElementById('mobileNaviText');
       let lastNaviDisplayMode = 'default';
 
       function setNaviDisplayMode(mode) {
-        if (mode === lastNaviDisplayMode || !naviSystemTextEl || !naviScreenBgEl) return;
+        if (mode === lastNaviDisplayMode) return;
         lastNaviDisplayMode = mode;
-        if (mode === 'left' || mode === 'right') {
-          naviSystemTextEl.textContent = mode === 'left' ? '次を左折' : '次を右折';
-          naviSystemTextEl.setAttribute('fill', '#fde047');
-          naviSystemTextEl.setAttribute('font-size', '18');
-          naviSystemTextEl.setAttribute('y', '134');
-          naviScreenBgEl.setAttribute('fill', '#0c4a6e');
-        } else {
-          naviSystemTextEl.textContent = 'NAVI SYSTEM';
-          naviSystemTextEl.setAttribute('fill', '#93c5fd');
-          naviSystemTextEl.setAttribute('font-size', '11');
-          naviSystemTextEl.setAttribute('y', '131');
-          naviScreenBgEl.setAttribute('fill', '#1e3a5f');
+        const isTurn = mode === 'left' || mode === 'right';
+        const label = isTurn ? (mode === 'left' ? '次を左折' : '次を右折') : 'NAVI SYSTEM';
+        if (naviSystemTextEl && naviScreenBgEl) {
+          naviSystemTextEl.textContent = label;
+          naviSystemTextEl.setAttribute('fill', isTurn ? '#fde047' : '#93c5fd');
+          naviSystemTextEl.setAttribute('font-size', isTurn ? '18' : '11');
+          naviSystemTextEl.setAttribute('y', isTurn ? '128' : '126');
+          naviScreenBgEl.setAttribute('fill', isTurn ? '#0c4a6e' : '#1e3a5f');
+        }
+        if (mobileNaviPanelEl && mobileNaviScreenEl && mobileNaviTextEl) {
+          mobileNaviTextEl.textContent = label;
+          if (isTurn) {
+            mobileNaviPanelEl.className = 'sm:hidden rounded-xl border-2 border-yellow-300/90 bg-[#0f172a] p-1 shadow-[0_0_12px_rgba(253,224,71,0.35)]';
+            mobileNaviScreenEl.className = 'rounded-lg bg-[#0c4a6e] px-1.5 py-2 flex items-center justify-center text-center min-h-[38px]';
+            mobileNaviTextEl.className = 'text-[15px] font-black text-[#fde047] tracking-normal leading-tight whitespace-nowrap';
+          } else {
+            mobileNaviPanelEl.className = 'sm:hidden rounded-xl border-2 border-slate-500/80 bg-[#0f172a] p-1 shadow-lg';
+            mobileNaviScreenEl.className = 'rounded-lg bg-[#1e3a5f] px-1.5 py-2 flex items-center justify-center text-center min-h-[38px]';
+            mobileNaviTextEl.className = 'text-[10px] font-bold text-[#93c5fd] tracking-wide leading-tight whitespace-nowrap';
+          }
         }
       }
 
@@ -8588,6 +8659,7 @@
         }
         currentModeNameEl.textContent = MODES[modeKey].name;
         carCockpitEl.classList.toggle('hidden', modeKey !== 'car');
+        if (mobileNaviWrapEl) mobileNaviWrapEl.classList.toggle('hidden', modeKey !== 'car');
         bikeCockpitEl.classList.toggle('hidden', modeKey !== 'bicycle');
         btnRunEl.classList.toggle('hidden', modeKey !== 'walk');
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === modeKey));
@@ -9257,6 +9329,28 @@
           player.lookPitchOffset = Math.max(-0.45, Math.min(0.45, player.lookPitchOffset + dy * 0.004));
         }
       });
+
+      // ダブルタップズーム・ピンチズーム防止（iOS Safari / Android Chrome対策）
+      document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+      document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+      document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+      document.addEventListener('touchmove', e => {
+        if (e.touches && e.touches.length > 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+      let lastTouchEndTime = 0;
+      document.addEventListener('touchend', e => {
+        const now = performance.now();
+        if (e.touches && e.touches.length > 0) return;
+        const target = e.target;
+        const isFormControl = target && target.closest && target.closest('input[type="checkbox"], label');
+        if (!isFormControl && (now - lastTouchEndTime <= 350)) {
+          e.preventDefault();
+        }
+        lastTouchEndTime = now;
+      }, { passive: false });
 
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
